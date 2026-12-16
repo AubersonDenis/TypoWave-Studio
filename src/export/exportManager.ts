@@ -200,7 +200,8 @@ export async function recordAnimationVideo(
   audioDestination?: MediaStreamAudioDestinationNode | null,
   onProgress?: (progress0to1: number) => void,
   options?: Partial<VideoExportOptions>,
-  isAudioActivelyPlaying = false
+  isAudioActivelyPlaying = false,
+  targetCanvas?: HTMLCanvasElement | null
 ): Promise<Blob> {
   if (!isVideoRecordingSupported()) {
     throw new Error("L'enregistrement vidéo n'est pas supporté sur ce navigateur mobile. Utilisez l'export PNG ou SVG.");
@@ -211,22 +212,34 @@ export async function recordAnimationVideo(
   const firefox = isFirefoxBrowser();
   const safari = isSafariBrowser();
 
-  const canvas = document.createElement('canvas');
-  canvas.width = 1280;
-  canvas.height = 720;
-  // Indispensable pour Firefox et Safari : un canvas non attaché au DOM peut produire un flux figé ou vide
-  canvas.style.position = 'fixed';
-  canvas.style.left = '-99999px';
-  canvas.style.top = '0';
-  canvas.style.width = '1280px';
-  canvas.style.height = '720px';
-  canvas.style.opacity = '0';
-  canvas.style.pointerEvents = 'none';
-  canvas.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(canvas);
+  const canvasWidth = safari ? 1280 : 1920;
+  const canvasHeight = safari ? 720 : 1080;
+
+  let ownsCanvas = false;
+  let canvas: HTMLCanvasElement;
+  if (targetCanvas) {
+    canvas = targetCanvas;
+    canvas.width = canvasWidth;
+    canvas.height = canvasHeight;
+  } else {
+    ownsCanvas = true;
+    canvas = document.createElement('canvas');
+    canvas.width = canvasWidth;
+    canvas.height = canvasHeight;
+    canvas.style.position = 'fixed';
+    canvas.style.left = '0';
+    canvas.style.top = '0';
+    canvas.style.width = '320px';
+    canvas.style.height = '180px';
+    canvas.style.opacity = '0.02';
+    canvas.style.zIndex = '0';
+    canvas.style.pointerEvents = 'none';
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(canvas);
+  }
 
   const cleanupCanvas = () => {
-    if (canvas.parentNode) {
+    if (ownsCanvas && canvas.parentNode) {
       canvas.parentNode.removeChild(canvas);
     }
   };
@@ -235,37 +248,71 @@ export async function recordAnimationVideo(
     // Dessiner la première frame avant de démarrer l'enregistrement
     renderFrameToCanvas(canvas, 0, backgroundMode);
 
-    // Création du flux canvas (repli 30fps / auto si le navigateur rejette 60fps)
+    // Création du flux canvas avec push explicite requestFrame() si supporté (zéro image figée)
     let canvasStream: MediaStream;
-    try {
-      canvasStream = canvas.captureStream(safari ? 30 : 60);
-    } catch {
-      canvasStream = canvas.captureStream();
+    let useManualFrameRequest = false;
+    if (!safari) {
+      try {
+        canvasStream = canvas.captureStream(0);
+        const vTrack = canvasStream.getVideoTracks()[0] as MediaStreamTrack & {
+          requestFrame?: () => void;
+        };
+        if (vTrack && typeof vTrack.requestFrame === 'function') {
+          useManualFrameRequest = true;
+        } else {
+          canvasStream.getTracks().forEach((tr) => tr.stop());
+          canvasStream = canvas.captureStream(60);
+        }
+      } catch {
+        canvasStream = canvas.captureStream(60);
+      }
+    } else {
+      try {
+        canvasStream = canvas.captureStream(30);
+      } catch {
+        canvasStream = canvas.captureStream();
+      }
     }
 
-    // Ajout de la piste audio uniquement si l'audio joue activement (évite le blocage Firefox/Safari sur flux muet)
-    let combinedStream = canvasStream;
-    if (
+    const videoTrack = canvasStream.getVideoTracks()[0] as MediaStreamTrack & {
+      requestFrame?: () => void;
+    };
+
+    // Ajout de la piste audio si demandée et active
+    const audioTracks =
       includeAudio &&
       isAudioActivelyPlaying &&
       audioDestination &&
       audioDestination.stream.getAudioTracks().length > 0
-    ) {
-      const audioTrack = audioDestination.stream.getAudioTracks()[0];
-      if (audioTrack.readyState === 'live') {
-        combinedStream = new MediaStream([...canvasStream.getVideoTracks(), audioTrack]);
-      }
-    }
+        ? audioDestination.stream.getAudioTracks().filter((tr) => tr.readyState === 'live')
+        : [];
+    const hasAudio = audioTracks.length > 0;
 
-    // Choix du codec selon le navigateur et le format demandé
-    const mp4Candidates = [
+    const combinedStream = hasAudio
+      ? new MediaStream([...canvasStream.getVideoTracks(), audioTracks[0]])
+      : canvasStream;
+
+    // Choix STRICT du codec : si l'audio est demandé, ne JAMAIS choisir un codec vidéo-seul (ex: avc1 sans mp4a)
+    const mp4WithAudio = [
       'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4;codecs=avc1,mp4a.40.2',
+      'video/mp4;codecs=h264,aac',
+      'video/mp4',
+    ];
+    const mp4VideoOnly = [
+      'video/mp4;codecs=avc1.42E01E',
       'video/mp4;codecs=avc1',
       'video/mp4',
     ];
-    const webmCandidates = firefox
+    const webmWithAudio = firefox
+      ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm']
+      : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    const webmVideoOnly = firefox
       ? ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm']
       : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+
+    const mp4Candidates = hasAudio ? mp4WithAudio : mp4VideoOnly;
+    const webmCandidates = hasAudio ? webmWithAudio : webmVideoOnly;
 
     const candidateTypes =
       format === 'webm' || firefox
@@ -280,16 +327,18 @@ export async function recordAnimationVideo(
       }
     });
 
-    // Instanciation robuste avec repli progressif (essentiel pour Firefox et Safari)
+    // Instanciation robuste avec débit élevé (14 Mbps vidéo + 192 kbps audio)
     let recorder: MediaRecorder | null = null;
     for (const candidate of supportedTypes) {
+      const recOptions: MediaRecorderOptions = safari
+        ? { mimeType: candidate }
+        : {
+            mimeType: candidate,
+            videoBitsPerSecond: 14000000,
+            ...(hasAudio ? { audioBitsPerSecond: 192000 } : {}),
+          };
       try {
-        recorder = safari
-          ? new MediaRecorder(combinedStream, { mimeType: candidate })
-          : new MediaRecorder(combinedStream, {
-              mimeType: candidate,
-              videoBitsPerSecond: 6000000,
-            });
+        recorder = new MediaRecorder(combinedStream, recOptions);
         break;
       } catch {
         try {
@@ -304,7 +353,6 @@ export async function recordAnimationVideo(
       try {
         recorder = new MediaRecorder(combinedStream);
       } catch {
-        // Ultime repli : flux vidéo seul si la piste audio cause le rejet
         recorder = new MediaRecorder(canvasStream);
       }
     }
@@ -352,7 +400,11 @@ export async function recordAnimationVideo(
           recorder!.start();
         }
       } else {
-        recorder!.start(250);
+        recorder!.start(100);
+      }
+
+      if (useManualFrameRequest && videoTrack?.requestFrame) {
+        videoTrack.requestFrame();
       }
 
       const renderLoop = (now: number) => {
@@ -365,6 +417,9 @@ export async function recordAnimationVideo(
         }
 
         renderFrameToCanvas(canvas, elapsed, backgroundMode);
+        if (useManualFrameRequest && videoTrack?.requestFrame) {
+          videoTrack.requestFrame();
+        }
 
         if (elapsed < durationSeconds) {
           animationFrameId = requestAnimationFrame(renderLoop);

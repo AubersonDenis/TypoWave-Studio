@@ -90,13 +90,13 @@ function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
 }
 
 const PALETTE_PRESETS = [
+  { name: 'Obsidian Grenat', hex: '#0F0404' },
   { name: 'Blanc Pur', hex: '#FFFFFF' },
   { name: 'Glace Givrée', hex: '#E0F2FE' },
   { name: 'Rouge Rubis', hex: '#FF3366' },
   { name: 'Flamme Corail', hex: '#FF5E57' },
   { name: 'Ambre Doré', hex: '#FFAA00' },
   { name: 'Jaune Cyber', hex: '#FFE600' },
-  { name: 'Vert Fluo', hex: '#00FF88' },
   { name: 'Cyan Néon', hex: '#00F0FF' },
   { name: 'Bleu Électrique', hex: '#3B82F6' },
   { name: 'Violet Spectre', hex: '#B026FF' },

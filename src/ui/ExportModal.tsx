@@ -3,7 +3,7 @@
  * Direction artistique : Fond #0F0404, Verre Liquide (Liquid Glass) et boutons rubis/grenat
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { CharacterKineticState } from '../mapping/kineticMapper';
 import { FontItem, Language, TypographySettings } from '../types';
@@ -47,6 +47,10 @@ interface ExportModalProps {
   ) => void;
   audioDestination?: MediaStreamAudioDestinationNode | null;
   isAudioActiveForVideo?: boolean;
+  onEnsureAudioForExport?: () => Promise<{
+    destination: MediaStreamAudioDestinationNode | null;
+    isPlaying: boolean;
+  }>;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
@@ -60,7 +64,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   renderFrameToCanvas,
   audioDestination,
   isAudioActiveForVideo = false,
+  onEnsureAudioForExport,
 }) => {
+  const recordingCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [activeTab, setActiveTab] = useState<'still' | 'video' | 'json'>(initialTab);
   const [isRecording, setIsRecording] = useState(false);
   const [recordProgress, setRecordProgress] = useState(0);
@@ -126,17 +132,30 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     setRecordProgress(0);
     setExportErrorMessage(null);
     try {
+      let resolvedAudioDest = audioDestination ?? null;
+      let resolvedAudioPlaying = isAudioActiveForVideo;
+
+      if (includeAudioInVideo && onEnsureAudioForExport) {
+        const audioInfo = await onEnsureAudioForExport();
+        resolvedAudioDest = audioInfo.destination;
+        resolvedAudioPlaying = audioInfo.isPlaying;
+      }
+
+      // Laisser React monter le <canvas> visible avant de démarrer captureStream()
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
       const blob = await recordAnimationVideo(
         renderFrameToCanvas,
         videoDuration,
         includeAudioInVideo,
-        audioDestination,
+        resolvedAudioDest,
         (progress) => setRecordProgress(progress),
         {
           format: videoFormat,
           backgroundMode: videoBackgroundMode,
         },
-        isAudioActiveForVideo
+        resolvedAudioPlaying,
+        recordingCanvasRef.current
       );
 
       const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
@@ -446,7 +465,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </label>
 
                 {isRecording && (
-                  <div className="space-y-1 pt-2">
+                  <div className="space-y-2 pt-2">
+                    <div
+                      className="w-full aspect-video rounded-xl overflow-hidden border border-red-500/40 bg-black/80 shadow-inner"
+                      style={
+                        videoBackgroundMode === 'transparent'
+                          ? {
+                              backgroundImage:
+                                'linear-gradient(45deg, #2a1212 25%, transparent 25%), linear-gradient(-45deg, #2a1212 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #2a1212 75%), linear-gradient(-45deg, transparent 75%, #2a1212 75%)',
+                              backgroundSize: '16px 16px',
+                              backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
+                            }
+                          : undefined
+                      }
+                    >
+                      <canvas
+                        ref={recordingCanvasRef}
+                        className="w-full h-full object-contain block"
+                      />
+                    </div>
                     <div className="flex justify-between text-[11px] font-mono text-red-300">
                       <span>{t.recordingProgress}</span>
                       <span>{Math.round(recordProgress * 100)}%</span>

@@ -699,6 +699,50 @@ export class AudioEngine {
     }
     return this.mediaStreamDest;
   }
+
+  /**
+   * Prépare et garantit un flux audio actif pour l'exportation vidéo (à appeler depuis un clic utilisateur)
+   */
+  public async ensureReadyForVideoExport(): Promise<{
+    destination: MediaStreamAudioDestinationNode | null;
+    isPlaying: boolean;
+  }> {
+    this.initContext();
+    if (this.ctx && this.ctx.state === 'suspended') {
+      try {
+        await this.ctx.resume();
+      } catch {
+        // Ignore resume failure
+      }
+    }
+
+    if (this.isMicActive) {
+      return { destination: this.getAudioStreamDestination(), isPlaying: true };
+    }
+
+    if (this.currentSourceType === 'file' && this.audioElement && this.audioElement.src) {
+      if (this.audioElement.paused) {
+        if (this.ctx && this.gainNode && this.isEnabled) {
+          const gainValue = (this.volumeLevel / 100) * 1.5;
+          this.gainNode.gain.cancelScheduledValues(this.ctx.currentTime);
+          this.gainNode.gain.setValueAtTime(gainValue, this.ctx.currentTime);
+        }
+        try {
+          await this.audioElement.play();
+          this.isFilePlaying = true;
+          this.notifyStateChange();
+        } catch {
+          // Lecture bloquée
+        }
+      }
+      return {
+        destination: this.getAudioStreamDestination(),
+        isPlaying: !this.audioElement.paused,
+      };
+    }
+
+    return { destination: this.getAudioStreamDestination(), isPlaying: false };
+  }
 }
 
 /**

@@ -17,6 +17,7 @@ interface CenterPreviewProps {
   fps: number;
   isAudioActive: boolean;
   rmsLevel: number;
+  onOpenBgColorPicker?: () => void;
 }
 
 export const CenterPreview: React.FC<CenterPreviewProps> = ({
@@ -27,6 +28,7 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
   fps,
   isAudioActive,
   rmsLevel,
+  onOpenBgColorPicker,
 }) => {
   const t = TRANSLATIONS[language].preview;
   const [showGrid, setShowGrid] = useState(false);
@@ -87,12 +89,18 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
     justify: 'text-justify justify-between',
   }[settings.alignment];
 
+  const previewBg = settings.backgroundColor || '#0F0404';
+  const isDefaultStudioBg = previewBg.toUpperCase() === '#0F0404';
+
   return (
     <div
       ref={containerRef}
-      className="flex-1 w-full h-full relative flex flex-col overflow-hidden bg-[#0F0404]"
+      className="flex-1 w-full h-full relative flex flex-col overflow-hidden"
       style={{
-        backgroundImage: 'radial-gradient(ellipse at 50% 40%, rgba(65, 12, 12, 0.45) 0%, rgba(15, 4, 4, 1) 75%)',
+        backgroundColor: previewBg,
+        backgroundImage: isDefaultStudioBg
+          ? 'radial-gradient(ellipse at 50% 40%, rgba(65, 12, 12, 0.45) 0%, rgba(15, 4, 4, 1) 75%)'
+          : 'radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, 0.06) 0%, rgba(0, 0, 0, 0.18) 80%)',
       }}
     >
       {/* Barre d'outils supérieure du viewport */}
@@ -140,6 +148,24 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
               className="p-2 rounded-xl text-[#8c6f6f] hover:text-white transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center"
             >
               {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </button>
+          )}
+
+          {/* Roue chromatique pour la couleur du fond de l'aperçu */}
+          {onOpenBgColorPicker && (
+            <button
+              type="button"
+              onClick={onOpenBgColorPicker}
+              title={language === 'en' ? 'Preview background color' : "Couleur du fond de l'aperçu"}
+              className="p-2 rounded-xl hover:bg-white/10 transition-all min-w-[36px] min-h-[36px] flex items-center justify-center"
+            >
+              <span
+                className="w-4 h-4 rounded-full block shadow-sm ring-1 ring-white/40"
+                style={{
+                  background:
+                    'conic-gradient(from 0deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30)',
+                }}
+              />
             </button>
           )}
         </div>

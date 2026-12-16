@@ -268,14 +268,6 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
                     <ColorWheelIcon className="w-3.5 h-3.5" />
                     {t.textColor}
                   </label>
-                  <button
-                    type="button"
-                    onClick={onOpenTextColorPicker}
-                    className="btn-liquid-secondary px-2.5 py-1.5 rounded-lg border border-red-400/30 text-[11px] text-white font-semibold flex items-center gap-1.5 hover:border-red-300/60 transition-all shrink-0"
-                  >
-                    <ColorWheelIcon className="w-3.5 h-3.5" />
-                    <span>{t.colorWheel}</span>
-                  </button>
                 </div>
 
                 <div className="flex items-center gap-2.5">

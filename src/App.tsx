@@ -126,7 +126,7 @@ export default function App() {
   const [exportModalTab, setExportModalTab] = useState<'still' | 'video' | 'json'>('still');
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
-  const [colorPickerTarget, setColorPickerTarget] = useState<'text' | 'dots'>('text');
+  const [colorPickerTarget, setColorPickerTarget] = useState<'text' | 'dots' | 'background'>('text');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [savedTracks, setSavedTracks] = useState<SavedAudioTrackMeta[]>([]);
   const [activeSavedTrackId, setActiveSavedTrackId] = useState<string | null>(null);
@@ -482,11 +482,12 @@ export default function App() {
       elapsedSeconds: number,
       backgroundMode: VideoBackgroundMode = 'studio'
     ) => {
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d', { alpha: true });
       if (!ctx) return;
 
       const w = canvas.width;
       const h = canvas.height;
+      const resScale = w / 1280;
       const currentTypo = typographyRef.current;
       const currentFont = selectedFontRef.current;
 
@@ -494,15 +495,38 @@ export default function App() {
       ctx.clearRect(0, 0, w, h);
 
       if (backgroundMode === 'studio') {
-        // Fond obsidian-grenat #0F0404 avec halo radial liquide
-        ctx.fillStyle = '#0F0404';
+        const previewBg = currentTypo.backgroundColor || '#0F0404';
+        const isDefaultStudioBg = previewBg.toUpperCase() === '#0F0404';
+        ctx.fillStyle = previewBg;
         ctx.fillRect(0, 0, w, h);
 
-        const grad = ctx.createRadialGradient(w / 2, h / 2, 50, w / 2, h / 2, w / 1.4);
-        grad.addColorStop(0, 'rgba(72, 14, 14, 0.55)');
-        grad.addColorStop(1, 'rgba(15, 4, 4, 1)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, w, h);
+        if (isDefaultStudioBg) {
+          const grad = ctx.createRadialGradient(
+            w / 2,
+            h * 0.4,
+            40 * resScale,
+            w / 2,
+            h * 0.4,
+            w * 0.72
+          );
+          grad.addColorStop(0, 'rgba(65, 12, 12, 0.48)');
+          grad.addColorStop(1, 'rgba(15, 4, 4, 1)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+        } else {
+          const grad = ctx.createRadialGradient(
+            w / 2,
+            h * 0.4,
+            40 * resScale,
+            w / 2,
+            h * 0.4,
+            w * 0.75
+          );
+          grad.addColorStop(0, 'rgba(255, 255, 255, 0.06)');
+          grad.addColorStop(1, 'rgba(0, 0, 0, 0.18)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+        }
       } else if (backgroundMode === 'black') {
         ctx.fillStyle = '#000000';
         ctx.fillRect(0, 0, w, h);
@@ -511,204 +535,283 @@ export default function App() {
         ctx.fillRect(0, 0, w, h);
       }
 
-    // 2. Utiliser le signal audio en direct s'il joue, sinon générer une pulsation rythmique 120 BPM pour que la vidéo reste animée
-    const liveMetrics = latestMetricsRef.current;
-    const hasLiveAudio = liveMetrics.rms > 0.025 || liveMetrics.beat > 0.04;
-    let metrics: AudioMetrics = liveMetrics;
+      // 2. Utiliser le signal audio en direct ET la même phase d'onde que l'aperçu si la musique joue
+      const liveMetrics = latestMetricsRef.current;
+      const hasLiveAudio = liveMetrics.rms > 0.015 || liveMetrics.beat > 0.025;
+      let metrics: AudioMetrics = liveMetrics;
+      let renderTimeSeconds = performance.now() / 1000;
+      let renderPhase = wavePhaseRef.current;
 
-    if (!hasLiveAudio) {
-      const beatPhase = (elapsedSeconds * 2) % 1;
-      const beatImpulse = Math.pow(Math.max(0, 1 - beatPhase * 3.0), 2);
-      const bass = 0.28 + beatImpulse * 0.65;
-      const mid = 0.35 + 0.3 * Math.sin(elapsedSeconds * 3.1) * Math.sin(elapsedSeconds * 1.4);
-      const treble = 0.24 + 0.36 * Math.pow(Math.max(0, Math.sin(elapsedSeconds * 6.2)), 2);
-      const rms = Math.min(1, 0.32 + beatImpulse * 0.48);
-      metrics = {
-        bass,
-        mid: Math.max(0.12, mid),
-        treble,
-        rms,
-        beat: beatImpulse,
-        peakL: rms,
-        peakR: rms,
-        timeDomain: liveMetrics.timeDomain,
-      };
-    }
+      if (!hasLiveAudio) {
+        const beatPhase = (elapsedSeconds * 2) % 1;
+        const beatImpulse = Math.pow(Math.max(0, 1 - beatPhase * 3.0), 2);
+        const bass = 0.28 + beatImpulse * 0.65;
+        const mid = 0.35 + 0.3 * Math.sin(elapsedSeconds * 3.1) * Math.sin(elapsedSeconds * 1.4);
+        const treble = 0.24 + 0.36 * Math.pow(Math.max(0, Math.sin(elapsedSeconds * 6.2)), 2);
+        const rms = Math.min(1, 0.32 + beatImpulse * 0.48);
+        metrics = {
+          bass,
+          mid: Math.max(0.12, mid),
+          treble,
+          rms,
+          beat: beatImpulse,
+          peakL: rms,
+          peakR: rms,
+          timeDomain: liveMetrics.timeDomain,
+        };
 
-    // 3. Progression continue de la phase d'onde dédiée à l'export
-    if (elapsedSeconds === 0 || elapsedSeconds < exportLastElapsedRef.current) {
-      exportPhaseRef.current = 0;
-      exportLastElapsedRef.current = 0;
-    }
-    const dt = Math.min(0.05, Math.max(0.001, elapsedSeconds - exportLastElapsedRef.current));
-    exportLastElapsedRef.current = elapsedSeconds;
-    const energyBoost = 1 + metrics.rms * 2.2 + metrics.beat * 1.8;
-    exportPhaseRef.current += dt * Math.max(0.35, currentTypo.speed) * 1.8 * energyBoost;
+        if (elapsedSeconds === 0 || elapsedSeconds < exportLastElapsedRef.current) {
+          exportPhaseRef.current = 0;
+          exportLastElapsedRef.current = 0;
+        }
+        const dt = Math.min(0.05, Math.max(0.001, elapsedSeconds - exportLastElapsedRef.current));
+        exportLastElapsedRef.current = elapsedSeconds;
+        const energyBoost = 1 + metrics.rms * 2.2 + metrics.beat * 1.8;
+        exportPhaseRef.current += dt * Math.max(0.35, currentTypo.speed) * 1.8 * energyBoost;
+        renderTimeSeconds = elapsedSeconds;
+        renderPhase = exportPhaseRef.current;
+      }
 
-    // 4. Découpage multiligne et calcul cinétique par lettre
-    const lines = (currentTypo.text || 'TypoWave').split('\n');
-    const allStates = computeLettersKineticState(
-      currentTypo.text || 'TypoWave',
-      currentFont,
-      currentTypo,
-      metrics,
-      elapsedSeconds,
-      exportPhaseRef.current
-    );
-
-    const fontSize = Math.max(24, Math.min(currentTypo.fontSize, 130));
-    const lineHeightPx = fontSize * currentTypo.lineHeight;
-    const totalBlockHeight = lines.length * lineHeightPx;
-    const startBlockY = (h - totalBlockHeight) / 2 + lineHeightPx / 2;
-
-    const buildCanvasFont = (axesValues: Record<string, number>) => {
-      const weight = Math.round(
-        Math.max(100, Math.min(900, axesValues.wght ?? currentTypo.baseAxes.wght ?? 400))
+      // 3. Découpage multiligne et calcul cinétique par lettre (identique à la preview)
+      const lines = (currentTypo.text || 'TypoWave').split('\n');
+      const allStates = computeLettersKineticState(
+        currentTypo.text || 'TypoWave',
+        currentFont,
+        currentTypo,
+        metrics,
+        renderTimeSeconds,
+        renderPhase
       );
-      const isItalic =
-        (axesValues.ital !== undefined && axesValues.ital > 0.5) ||
-        (axesValues.slnt !== undefined && axesValues.slnt < -4);
-      const style = isItalic ? 'italic' : 'normal';
-      return `${style} ${weight} ${fontSize}px "${currentFont.name}", sans-serif`;
-    };
 
-    const getDotPattern = (dotGridSize: number, dotRadiusPercent: number, color: string) => {
-      const tileSize = Math.max(4, Math.round(dotGridSize));
-      if (!dotPatternCanvasRef.current) {
-        dotPatternCanvasRef.current = document.createElement('canvas');
+      const baseFontSize = Math.max(24, Math.min(currentTypo.fontSize, 200));
+      const fontSize = baseFontSize * resScale;
+      const lineHeightPx = fontSize * currentTypo.lineHeight;
+      const totalBlockHeight = lines.length * lineHeightPx;
+      const startBlockY = (h - totalBlockHeight) / 2 + lineHeightPx / 2;
+
+      const buildCanvasFont = (axesValues: Record<string, number>) => {
+        const weight = Math.round(
+          Math.max(100, Math.min(900, axesValues.wght ?? currentTypo.baseAxes.wght ?? 400))
+        );
+        const isItalic =
+          (axesValues.ital !== undefined && axesValues.ital > 0.5) ||
+          (axesValues.slnt !== undefined && axesValues.slnt < -4);
+        const style = isItalic ? 'italic' : 'normal';
+        return `${style} ${weight} ${fontSize}px "${currentFont.name}", sans-serif`;
+      };
+
+      const getDotPattern = (dotGridSize: number, dotRadiusPercent: number, color: string) => {
+        // Correspondance exacte avec CSS radial-gradient(circle at center, color P%, transparent P+2%)
+        // En CSS (farthest-corner), 100% = tileSize * 0.7071 -> diamètre net sans fusionner les points
+        const tileSize = Math.max(6, Math.round(dotGridSize));
+        if (!dotPatternCanvasRef.current) {
+          dotPatternCanvasRef.current = document.createElement('canvas');
+        }
+        const pCanvas = dotPatternCanvasRef.current;
+        if (pCanvas.width !== tileSize || pCanvas.height !== tileSize) {
+          pCanvas.width = tileSize;
+          pCanvas.height = tileSize;
+        }
+        const pCtx = pCanvas.getContext('2d');
+        if (!pCtx) return color;
+        pCtx.clearRect(0, 0, tileSize, tileSize);
+        const radius = Math.max(0.9, Math.min(tileSize * 0.42, tileSize * 0.65 * (dotRadiusPercent / 100)));
+        const feather = Math.max(0.6, tileSize * 0.03);
+        const grad = pCtx.createRadialGradient(
+          tileSize / 2,
+          tileSize / 2,
+          Math.max(0, radius - feather * 0.5),
+          tileSize / 2,
+          tileSize / 2,
+          radius + feather
+        );
+        grad.addColorStop(0, color);
+        grad.addColorStop(0.7, color);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        pCtx.fillStyle = grad;
+        pCtx.beginPath();
+        pCtx.arc(tileSize / 2, tileSize / 2, radius + feather, 0, Math.PI * 2);
+        pCtx.fill();
+        return ctx.createPattern(pCanvas, 'repeat') || color;
+      };
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.miterLimit = 2;
+
+      // 4. Pré-calcul de la géométrie de chaque caractère pour un rendu en 3 passes globales (Z-order propre)
+      interface RenderGlyph {
+        char: string;
+        state: CharacterKineticState;
+        x: number;
+        y: number;
+        fitScale: number;
+        fontStr: string;
+        wdthScaleX: number;
+        extraSkewDeg: number;
       }
-      const pCanvas = dotPatternCanvasRef.current;
-      if (pCanvas.width !== tileSize || pCanvas.height !== tileSize) {
-        pCanvas.width = tileSize;
-        pCanvas.height = tileSize;
-      }
-      const pCtx = pCanvas.getContext('2d');
-      if (!pCtx) return color;
-      pCtx.clearRect(0, 0, tileSize, tileSize);
-      pCtx.fillStyle = color;
-      pCtx.beginPath();
-      const radius = Math.max(1, (tileSize * dotRadiusPercent) / 100);
-      pCtx.arc(tileSize / 2, tileSize / 2, radius, 0, Math.PI * 2);
-      pCtx.fill();
-      return ctx.createPattern(pCanvas, 'repeat') || color;
-    };
 
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+      const glyphs: RenderGlyph[] = [];
+      const baseWdth = currentTypo.baseAxes.wdth ?? 100;
+      let cursor = 0;
 
-    let cursor = 0;
-    lines.forEach((lineText, lineIndex) => {
-      const charCount = Array.from(lineText).length;
-      const lineStates = allStates.slice(cursor, cursor + charCount);
-      cursor += charCount + 1; // +1 pour le '\n'
+      lines.forEach((lineText, lineIndex) => {
+        const charCount = Array.from(lineText).length;
+        const lineStates = allStates.slice(cursor, cursor + charCount);
+        cursor += charCount + 1;
 
-      // Mesure de la largeur totale de la ligne pour centrage/alignement exact
-      const charWidths = lineStates.map((s) => {
-        ctx.font = buildCanvasFont(s.currentAxesValues);
-        const char = s.char === '\u00A0' ? ' ' : s.char;
-        const measured = ctx.measureText(char).width;
-        const extraSpacing = s.letterSpacingEm * fontSize;
-        return Math.max(char === ' ' ? fontSize * 0.28 : 4, measured) + extraSpacing;
-      });
-      const lineWidth = charWidths.reduce((acc, cw) => acc + cw, 0);
+        const charWdthScales = lineStates.map((s) => {
+          const currentWdth = s.currentAxesValues.wdth;
+          return currentWdth !== undefined && baseWdth > 0
+            ? Math.max(0.85, Math.min(1.22, currentWdth / baseWdth))
+            : 1;
+        });
 
-      let cursorX = (w - lineWidth) / 2;
-      if (currentTypo.alignment === 'left') {
-        cursorX = 80;
-      } else if (currentTypo.alignment === 'right') {
-        cursorX = w - 80 - lineWidth;
-      }
-      const lineY = startBlockY + lineIndex * lineHeightPx;
-
-      // Échelle auto si la ligne dépasse la largeur vidéo
-      const fitScale = lineWidth > w - 120 ? (w - 120) / lineWidth : 1;
-
-      lineStates.forEach((s, idx) => {
-        const cw = charWidths[idx];
-        const centerCharX = w / 2 + (cursorX + cw / 2 - w / 2) * fitScale;
-        const char = s.char === '\u00A0' ? ' ' : s.char;
-
-        if (char !== ' ') {
-          ctx.save();
+        const charWidths = lineStates.map((s, idx) => {
           ctx.font = buildCanvasFont(s.currentAxesValues);
-          ctx.translate(centerCharX + s.translateX * fitScale, lineY + s.translateY * fitScale);
-          if (s.rotationDeg !== 0) {
-            ctx.rotate((s.rotationDeg * Math.PI) / 180);
+          const char = s.char === '\u00A0' ? ' ' : s.char;
+          const measured = ctx.measureText(char).width * charWdthScales[idx];
+          const extraSpacing = s.letterSpacingEm * fontSize;
+          return Math.max(char === ' ' ? fontSize * 0.28 : 4 * resScale, measured) + extraSpacing;
+        });
+        const lineWidth = charWidths.reduce((acc, cw) => acc + cw, 0);
+
+        const padX = 80 * resScale;
+        let cursorX = (w - lineWidth) / 2;
+        if (currentTypo.alignment === 'left') {
+          cursorX = padX;
+        } else if (currentTypo.alignment === 'right') {
+          cursorX = w - padX - lineWidth;
+        }
+        const lineY = startBlockY + lineIndex * lineHeightPx;
+        const fitScale = lineWidth > w - padX * 1.5 ? (w - padX * 1.5) / lineWidth : 1;
+
+        lineStates.forEach((s, idx) => {
+          const cw = charWidths[idx];
+          const centerCharX = w / 2 + (cursorX + cw / 2 - w / 2) * fitScale;
+          const char = s.char === '\u00A0' ? ' ' : s.char;
+          if (char !== ' ') {
+            const wdthScaleX = charWdthScales[idx];
+            const currentSlnt = s.currentAxesValues.slnt;
+            const extraSkewDeg =
+              currentSlnt !== undefined ? Math.max(-16, Math.min(16, -currentSlnt * 0.75)) : 0;
+
+            glyphs.push({
+              char,
+              state: s,
+              x: centerCharX + s.translateX * resScale * fitScale,
+              y: lineY + s.translateY * resScale * fitScale,
+              fitScale,
+              fontStr: buildCanvasFont(s.currentAxesValues),
+              wdthScaleX,
+              extraSkewDeg,
+            });
           }
-          if (s.skewX !== 0) {
-            ctx.transform(1, 0, Math.tan((s.skewX * Math.PI) / 180), 1, 0, 0);
-          }
-          ctx.scale(s.scale * fitScale, s.scale * fitScale);
+          cursorX += cw;
+        });
+      });
 
-          const activeColor = s.dotEffectActive ? s.dotsColor : s.color;
-          const glowBlur =
-            currentTypo.glowIntensity > 0
-              ? Math.round((currentTypo.glowIntensity / 100) * (10 + metrics.bass * 18))
-              : 0;
+      const applyGlyphTransform = (g: RenderGlyph) => {
+        ctx.font = g.fontStr;
+        ctx.translate(g.x, g.y);
+        if (g.state.rotationDeg !== 0) {
+          ctx.rotate((g.state.rotationDeg * Math.PI) / 180);
+        }
+        const totalSkew = g.state.skewX + g.extraSkewDeg;
+        if (totalSkew !== 0) {
+          ctx.transform(1, 0, Math.tan((totalSkew * Math.PI) / 180), 1, 0, 0);
+        }
+        ctx.scale(g.state.scale * g.fitScale * g.wdthScaleX, g.state.scale * g.fitScale);
+      };
 
-          // Décalage chromatique RGB pour Glitch / Custom Effet
-          if (s.glitchShift > 0.2) {
-            const shift = s.glitchShift;
-            ctx.shadowBlur = 0;
-            ctx.fillStyle = 'rgba(255, 0, 85, 0.88)';
-            ctx.fillText(char, shift, 0);
-            ctx.fillStyle = 'rgba(0, 240, 255, 0.88)';
-            ctx.fillText(char, -shift, 0);
-          }
+      const depth3D = Math.max(0, Math.round((currentTypo.depth3D ?? 0) * resScale));
+      const thickness3D = Math.max(0, (currentTypo.thickness3D ?? 0) * resScale);
 
-          // Extrusion 3D (profondeur) fidèle à l'aperçu
-          const depth3D = Math.max(0, Math.round((currentTypo.depth3D ?? 0) * fitScale));
-          const thickness3D = Math.max(0, (currentTypo.thickness3D ?? 0) * fitScale);
-
-          if (depth3D > 0) {
-            ctx.shadowBlur = 0;
-            const step = Math.max(1, Math.ceil(depth3D / 18));
-            for (let i = depth3D; i >= 1; i -= step) {
-              ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.9, 0.35 + (i / depth3D) * 0.45).toFixed(2)})`;
-              ctx.fillText(char, i, i);
-            }
-          }
-
-          if (glowBlur > 0) {
-            ctx.shadowColor = activeColor;
-            ctx.shadowBlur = glowBlur;
-          } else {
-            ctx.shadowBlur = 0;
-          }
-
-          // Épaisseur du trait 3D (stroke) fidèle à l'aperçu
-          if (thickness3D > 0) {
-            ctx.lineJoin = 'round';
-            ctx.miterLimit = 2;
-            ctx.lineWidth = thickness3D * 2;
-            ctx.strokeStyle = activeColor;
-            ctx.strokeText(char, 0, 0);
-          }
-
-          ctx.fillStyle = s.dotEffectActive
-            ? getDotPattern(s.dotGridSize * fitScale, s.dotRadiusPercent, s.dotsColor)
-            : s.color;
-          ctx.fillText(char, 0, 0);
+      // PASSE 1 : Glitch chromatique RGB (toujours derrière toutes les lettres)
+      ctx.shadowBlur = 0;
+      for (const g of glyphs) {
+        if (g.state.glitchShift > 0.2) {
+          const shift = g.state.glitchShift * resScale;
+          ctx.save();
+          applyGlyphTransform(g);
+          ctx.fillStyle = 'rgba(255, 0, 85, 0.88)';
+          ctx.fillText(g.char, shift, 0);
+          ctx.fillStyle = 'rgba(0, 240, 255, 0.88)';
+          ctx.fillText(g.char, -shift, 0);
           ctx.restore();
         }
+      }
 
-        cursorX += cw;
-      });
-    });
+      // PASSE 2 : Extrusion 3D globale d'arrière en avant (aucune ombre ne recouvre la face d'une lettre voisine)
+      if (depth3D > 0) {
+        ctx.shadowBlur = 0;
+        const hasDotGlyphs = glyphs.some((g) => g.state.dotEffectActive);
+        if (hasDotGlyphs) {
+          const offset = Math.round(depth3D * 0.6);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+          for (const g of glyphs) {
+            ctx.save();
+            applyGlyphTransform(g);
+            ctx.fillText(g.char, offset * Math.min(1, g.fitScale), offset * Math.min(1, g.fitScale));
+            ctx.restore();
+          }
+        } else {
+          const step = Math.max(1, Math.ceil(depth3D / 22));
+          for (let i = depth3D; i >= 1; i -= step) {
+            const shadeAlpha = Math.min(0.92, 0.35 + (i / depth3D) * 0.5).toFixed(2);
+            ctx.fillStyle = `rgba(0, 0, 0, ${shadeAlpha})`;
+            ctx.strokeStyle = `rgba(0, 0, 0, ${shadeAlpha})`;
+            for (const g of glyphs) {
+              ctx.save();
+              applyGlyphTransform(g);
+              const scaledDepth = i * Math.min(1, g.fitScale);
+              if (thickness3D > 0) {
+                ctx.lineWidth = thickness3D * 2;
+                ctx.strokeText(g.char, scaledDepth, scaledDepth);
+              }
+              ctx.fillText(g.char, scaledDepth, scaledDepth);
+              ctx.restore();
+            }
+          }
+        }
+      }
 
-    // Filigrane légal uniquement sur le fond studio (exclu quand on garde uniquement le texte animé)
-    if (backgroundMode === 'studio') {
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#7a5a5a';
-      ctx.font = '14px system-ui, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(
-        `TypoWave Studio • Police : ${currentFont.name} (${currentFont.license})`,
-        40,
-        h - 30
-      );
-    }
-  }, []);
+      // PASSE 3 : Face principale + Halo lumineux + Épaisseur du trait 3D / Trame de points
+      const glowBlurBase =
+        currentTypo.glowIntensity > 0
+          ? Math.round((currentTypo.glowIntensity / 100) * (10 + metrics.bass * 18) * resScale)
+          : 0;
+
+      for (const g of glyphs) {
+        const s = g.state;
+        const activeColor = s.dotEffectActive ? s.dotsColor : s.color;
+        ctx.save();
+        applyGlyphTransform(g);
+
+        if (glowBlurBase > 0) {
+          ctx.shadowColor = activeColor;
+          ctx.shadowBlur = s.dotEffectActive ? Math.round(glowBlurBase * 0.5) : glowBlurBase;
+        } else {
+          ctx.shadowBlur = 0;
+        }
+
+        if (thickness3D > 0 && !s.dotEffectActive) {
+          ctx.lineWidth = thickness3D * 2;
+          ctx.strokeStyle = activeColor;
+          ctx.strokeText(g.char, 0, 0);
+        }
+
+        ctx.fillStyle = s.dotEffectActive
+          ? getDotPattern(s.dotGridSize * resScale * g.fitScale, s.dotRadiusPercent, s.dotsColor)
+          : s.color;
+        ctx.fillText(g.char, 0, 0);
+        ctx.restore();
+      }
+    },
+    []
+  );
 
   const handleToggleLeftDrawer = useCallback(() => {
     setIsLeftDrawerOpen((prev) => {
@@ -798,6 +901,10 @@ export default function App() {
             fps={fps}
             isAudioActive={audioSettings.isEnabled}
             rmsLevel={audioMetrics.rms}
+            onOpenBgColorPicker={() => {
+              setColorPickerTarget('background');
+              setIsColorPickerOpen(true);
+            }}
           />
         </div>
 
@@ -870,6 +977,7 @@ export default function App() {
         renderFrameToCanvas={renderFrameToCanvas}
         audioDestination={isExportOpen ? audioEngine.getAudioStreamDestination() : null}
         isAudioActiveForVideo={audioFilePlaying || audioEngine.isMicActive}
+        onEnsureAudioForExport={() => audioEngine.ensureReadyForVideoExport()}
       />
 
       {/* 5. Modale pédagogique d'aide */}
@@ -884,19 +992,39 @@ export default function App() {
         language={language}
         isOpen={isColorPickerOpen}
         onClose={() => setIsColorPickerOpen(false)}
-        title={colorPickerTarget === 'text' ? t.colorPicker.textModalTitle : t.colorPicker.dotsModalTitle}
-        subtitle={colorPickerTarget === 'text' ? t.colorPicker.textModalSubtitle : t.colorPicker.dotsModalSubtitle}
+        title={
+          colorPickerTarget === 'background'
+            ? language === 'en'
+              ? 'Preview background color'
+              : "Couleur du fond de l'aperçu"
+            : colorPickerTarget === 'text'
+              ? t.colorPicker.textModalTitle
+              : t.colorPicker.dotsModalTitle
+        }
+        subtitle={
+          colorPickerTarget === 'background'
+            ? language === 'en'
+              ? 'Applied to the live preview and Studio video export'
+              : "Appliquée à l'aperçu en direct et à l'export vidéo Studio"
+            : colorPickerTarget === 'text'
+              ? t.colorPicker.textModalSubtitle
+              : t.colorPicker.dotsModalSubtitle
+        }
         currentColor={
-          colorPickerTarget === 'text'
-            ? (typography.effect === 'dots' ||
-              typography.effect === 'hybrid' ||
-              (typography.effect === 'custom' && Boolean(typography.customEffect?.useDots))
-                ? typography.dotsColor || typography.textColor || '#FF3366'
-                : typography.textColor || '#FFFFFF')
-            : typography.dotsColor || '#FF3366'
+          colorPickerTarget === 'background'
+            ? typography.backgroundColor || '#0F0404'
+            : colorPickerTarget === 'text'
+              ? (typography.effect === 'dots' ||
+                typography.effect === 'hybrid' ||
+                (typography.effect === 'custom' && Boolean(typography.customEffect?.useDots))
+                  ? typography.dotsColor || typography.textColor || '#FF3366'
+                  : typography.textColor || '#FFFFFF')
+              : typography.dotsColor || '#FF3366'
         }
         onSelectColor={(hex) => {
-          if (colorPickerTarget === 'text') {
+          if (colorPickerTarget === 'background') {
+            setTypography((prev) => ({ ...prev, backgroundColor: hex }));
+          } else if (colorPickerTarget === 'text') {
             setTypography((prev) => {
               const isDotEffect =
                 prev.effect === 'dots' ||
