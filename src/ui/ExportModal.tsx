@@ -15,6 +15,7 @@ import {
   recordAnimationVideo,
   isVideoRecordingSupported,
   isMp4RecordingSupported,
+  isFirefoxBrowser,
   VideoExportFormat,
   VideoBackgroundMode,
 } from '../export/exportManager';
@@ -45,6 +46,7 @@ interface ExportModalProps {
     backgroundMode: VideoBackgroundMode
   ) => void;
   audioDestination?: MediaStreamAudioDestinationNode | null;
+  isAudioActiveForVideo?: boolean;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
@@ -57,12 +59,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   settings,
   renderFrameToCanvas,
   audioDestination,
+  isAudioActiveForVideo = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'still' | 'video' | 'json'>(initialTab);
   const [isRecording, setIsRecording] = useState(false);
   const [recordProgress, setRecordProgress] = useState(0);
   const [videoDuration, setVideoDuration] = useState<number>(6);
-  const [videoFormat, setVideoFormat] = useState<VideoExportFormat>('mp4');
+  const [videoFormat, setVideoFormat] = useState<VideoExportFormat>(() =>
+    isFirefoxBrowser() ? 'webm' : 'mp4'
+  );
   const [videoBackgroundMode, setVideoBackgroundMode] = useState<VideoBackgroundMode>('studio');
   const [transparentStill, setTransparentStill] = useState(false);
   const [includeAudioInVideo, setIncludeAudioInVideo] = useState(true);
@@ -70,6 +75,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [exportErrorMessage, setExportErrorMessage] = useState<string | null>(null);
   const videoSupported = isVideoRecordingSupported();
   const mp4Supported = isMp4RecordingSupported();
+  const isFirefox = isFirefoxBrowser();
   const t = TRANSLATIONS[language].exportModal;
 
   useEffect(() => {
@@ -129,7 +135,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         {
           format: videoFormat,
           backgroundMode: videoBackgroundMode,
-        }
+        },
+        isAudioActiveForVideo
       );
 
       const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
@@ -381,16 +388,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       </button>
                     ))}
                   </div>
+                  {videoBackgroundMode === 'studio' && (
+                    <p className="text-[11px] text-[#b89797] leading-snug pt-0.5">{t.bgStudioDesc}</p>
+                  )}
+                  {videoBackgroundMode === 'black' && (
+                    <p className="text-[11px] text-[#b89797] leading-snug pt-0.5">{t.bgBlackDesc}</p>
+                  )}
+                  {videoBackgroundMode === 'chroma-green' && (
+                    <p className="text-[11px] text-[#b89797] leading-snug pt-0.5">{t.bgChromaGreenDesc}</p>
+                  )}
                   {videoBackgroundMode === 'transparent' && videoFormat === 'mp4' && (
                     <p className="text-[11px] text-[#e8c8c8] leading-snug pt-0.5">{t.mp4TransparentNote}</p>
                   )}
                   {videoBackgroundMode === 'transparent' && videoFormat === 'webm' && (
-                    <p className="text-[11px] text-[#b89797] leading-snug pt-0.5">{t.alphaNote}</p>
+                    <p className="text-[11px] text-[#b89797] leading-snug pt-0.5">{t.bgTransparentDesc}</p>
                   )}
-                  {videoBackgroundMode === 'chroma-green' && (
-                    <p className="text-[11px] text-[#b89797] leading-snug pt-0.5">{t.alphaNote}</p>
+                  {isFirefox && videoFormat === 'mp4' && (
+                    <p className="text-[11px] text-amber-300/90 leading-snug pt-0.5">{t.firefoxMp4Note}</p>
                   )}
-                  {videoFormat === 'mp4' && !mp4Supported && videoSupported && (
+                  {!isFirefox && videoFormat === 'mp4' && !mp4Supported && videoSupported && (
                     <p className="text-[11px] text-amber-300/90 leading-snug pt-0.5">{t.mp4FallbackNote}</p>
                   )}
                 </div>

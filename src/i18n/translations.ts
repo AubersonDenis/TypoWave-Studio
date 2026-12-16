@@ -56,6 +56,9 @@ export interface Translations {
     typoDetail: string;
     lineHeight: string;
     letterSpacing: string;
+    effect3DTitle: string;
+    depth3D: string;
+    thickness3D: string;
     visualEffect: string;
     configureCustomEffect: string;
     effects: Record<TextKineticEffect, { label: string; desc: string }>;
@@ -195,10 +198,15 @@ export interface Translations {
     bgTransparent: string;
     bgChromaGreen: string;
     bgBlack: string;
+    bgStudioDesc: string;
+    bgBlackDesc: string;
+    bgChromaGreenDesc: string;
+    bgTransparentDesc: string;
     transparentStillLabel: string;
     alphaNote: string;
     mp4TransparentNote: string;
     mp4FallbackNote: string;
+    firefoxMp4Note: string;
     includeAudio: string;
     recordingProgress: string;
     recordingInProgress: string;
@@ -334,6 +342,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       typoDetail: 'Détail Typo',
       lineHeight: 'Hauteur de ligne (Line height)',
       letterSpacing: 'Interlettrage (Letter spacing)',
+      effect3DTitle: 'Profondeur & Épaisseur 3D',
+      depth3D: 'Profondeur 3D',
+      thickness3D: 'Épaisseur du trait 3D',
       visualEffect: 'Effet Visuel du Texte',
       configureCustomEffect: 'Paramètres perso',
       effects: {
@@ -480,10 +491,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       bgTransparent: 'Sans fond',
       bgChromaGreen: 'Fond vert',
       bgBlack: 'Noir pur',
+      bgStudioDesc: "Fond obsidian-grenat #0F0404 avec halo radial identique à l'aperçu et attribution de la police.",
+      bgBlackDesc: 'Fond noir uni (#000000) sans filigrane : pratique pour les modes de fusion « Écran / Additif » dans votre logiciel de montage.',
+      bgChromaGreenDesc: 'Fond vert vif (#00FF00) sans filigrane : idéal pour incruster votre animation en MP4 avec un effet Chroma Key.',
+      bgTransparentDesc: 'Aucun fond ni filigrane : le texte animé est isolé. WebM conserve la vraie transparence (canal alpha).',
       transparentStillLabel: 'Supprimer le fond (texte seul, transparent)',
       alphaNote: 'Le format WebM conserve une vraie transparence (canal alpha) pour Premiere, DaVinci, CapCut ou After Effects. Pour un fichier MP4 sans fond, utilisez « Fond vert ».',
       mp4TransparentNote: 'Export .MP4 sans fond ni filigrane activé. Remarque technique : le codec MP4 (H.264) ne gère pas la transparence native dans le navigateur (fond affiché noir dans certains logiciels — utilisez le mode de fusion « Écran / Superposition » ou choisissez WebM pour un canal alpha natif).',
       mp4FallbackNote: "Votre navigateur ne permet pas l'encodage MP4 natif : la vidéo sera exportée en WebM.",
+      firefoxMp4Note: "Firefox ne supporte pas l'encodage vidéo MP4 natif dans le navigateur : l'export génère une vraie vidéo .WEBM (pas une image WebP), lisible dans VLC, CapCut, Premiere ou DaVinci.",
       includeAudio: 'Inclure la piste audio dans la vidéo',
       recordingProgress: 'Capture 60 fps en cours...',
       recordingInProgress: 'Capture vidéo en cours...',
@@ -618,6 +634,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       typoDetail: 'Type Details',
       lineHeight: 'Line height',
       letterSpacing: 'Letter spacing',
+      effect3DTitle: '3D Depth & Thickness',
+      depth3D: '3D Depth',
+      thickness3D: '3D Stroke Thickness',
       visualEffect: 'Visual Text Effect',
       configureCustomEffect: 'Custom Settings',
       effects: {
@@ -764,10 +783,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       bgTransparent: 'Transparent',
       bgChromaGreen: 'Green Screen',
       bgBlack: 'Pure Black',
+      bgStudioDesc: 'Obsidian-garnet #0F0404 background with radial studio glow matching the preview and font attribution.',
+      bgBlackDesc: 'Solid pure black (#000000) without watermark: ideal for Screen / Add blending modes in video editors.',
+      bgChromaGreenDesc: 'Solid bright green (#00FF00) without watermark: ideal for MP4 Chroma Key compositing.',
+      bgTransparentDesc: 'No background or watermark: isolated animated text. WebM keeps true alpha transparency.',
       transparentStillLabel: 'Remove background (text only, transparent)',
       alphaNote: 'WebM preserves true alpha transparency for Premiere, DaVinci, CapCut, or After Effects. For an MP4 workflow without background, choose "Green Screen".',
       mp4TransparentNote: 'Background-free, watermark-free .MP4 export enabled. Technical note: standard browser MP4 (H.264) does not store an alpha channel (some editors display transparent areas as black — use Screen/Add blending mode, or switch to WebM for native alpha).',
       mp4FallbackNote: 'Your browser does not support native MP4 encoding: the video will be exported as WebM.',
+      firefoxMp4Note: 'Firefox does not support native MP4 encoding in the browser: the export produces a true .WEBM video file (not WebP), compatible with VLC, CapCut, Premiere, or DaVinci.',
       includeAudio: 'Include audio track in video',
       recordingProgress: 'Recording 60 fps...',
       recordingInProgress: 'Recording video...',

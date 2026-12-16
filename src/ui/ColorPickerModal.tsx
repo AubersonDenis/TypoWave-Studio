@@ -14,7 +14,7 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Language } from '../types';
 import { TRANSLATIONS } from '../i18n/translations';
-import { X, Pipette, Check, Sparkles } from 'lucide-react';
+import { X, Check, Sparkles } from 'lucide-react';
 
 interface ColorPickerModalProps {
   language: Language;
@@ -312,8 +312,17 @@ export const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
         {/* Header de la modale */}
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-red-500/20 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-red-600 to-rose-900 border border-red-400/40 flex items-center justify-center text-white shadow-[0_0_12px_rgba(239,68,68,0.4)] shrink-0">
-              <Pipette className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-xl bg-black/40 border border-red-400/40 flex items-center justify-center shadow-[0_0_12px_rgba(239,68,68,0.3)] shrink-0">
+              <span
+                aria-hidden="true"
+                className="w-5 h-5 rounded-full relative inline-block"
+                style={{
+                  background:
+                    'conic-gradient(from 0deg, #ff0055, #ffaa00, #ffe600, #00ff88, #00f0ff, #3b82f6, #b026ff, #ff0055)',
+                }}
+              >
+                <span className="absolute inset-[28%] rounded-full bg-[#140505]" />
+              </span>
             </div>
             <div className="min-w-0">
               <h2 className="font-bold text-sm sm:text-base text-white truncate">{title || t.defaultTitle}</h2>

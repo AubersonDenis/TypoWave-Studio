@@ -22,7 +22,6 @@ import {
   Sliders, 
   Type, 
   Waves, 
-  Pipette, 
   Zap, 
   CircleDot, 
   Activity, 
@@ -30,6 +29,19 @@ import {
   RotateCcw,
   X
 } from 'lucide-react';
+
+const ColorWheelIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <span
+    aria-hidden="true"
+    className={`inline-block rounded-full relative flex-shrink-0 shadow-sm ${className}`}
+    style={{
+      background:
+        'conic-gradient(from 0deg, #ff0055, #ffaa00, #ffe600, #00ff88, #00f0ff, #3b82f6, #b026ff, #ff0055)',
+    }}
+  >
+    <span className="absolute inset-[28%] rounded-full bg-[#140505]" />
+  </span>
+);
 
 interface LeftColumnProps {
   language: Language;
@@ -41,12 +53,10 @@ interface LeftColumnProps {
   audioMetrics: AudioMetrics;
   onUpdateSettings: (partial: Partial<TypographySettings>) => void;
   onOpenTextColorPicker: () => void;
-  onOpenDotsColorPicker: () => void;
   onClose?: () => void;
 }
 
 const QUICK_COLORS = ['#FFFFFF', '#FF3366', '#FF5E57', '#FFAA00', '#FFE600', '#00FF88', '#00F0FF', '#B026FF'];
-const QUICK_DOTS_COLORS = ['#FF3366', '#FFFFFF', '#00F0FF', '#00FF88', '#FFE600', '#FF5E57', '#B026FF', '#FF0055'];
 
 const EFFECT_ICONS: { id: Exclude<TextKineticEffect, 'custom'>; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'dots', icon: CircleDot },
@@ -66,7 +76,6 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
   audioMetrics,
   onUpdateSettings,
   onOpenTextColorPicker,
-  onOpenDotsColorPicker,
   onClose,
 }) => {
   const [isFontPickerOpen, setIsFontPickerOpen] = useState(false);
@@ -113,7 +122,7 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
     <div className="w-full h-full rounded-t-3xl md:rounded-none border-t md:border-t-0 md:border-r border-[rgba(255,100,100,0.2)] liquid-glass-drawer flex flex-col">
       <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mt-2 md:hidden flex-shrink-0" />
       {onClose && (
-        <div className="px-4 py-2.5 md:py-3 border-b border-[rgba(255,100,100,0.12)] flex items-center justify-between flex-shrink-0">
+        <div className="px-4 py-3 border-b border-[rgba(255,100,100,0.12)] flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2">
             <Type className="w-4 h-4 text-red-400" />
             <span className="text-xs font-bold tracking-wide text-white uppercase">{t.drawerTitle}</span>
@@ -130,15 +139,12 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         
         {/* 1. TEXTE À COMPOSER */}
-        <section className="liquid-glass-card p-3.5 rounded-2xl space-y-2.5">
+        <section className="liquid-glass-card p-4 rounded-2xl space-y-3">
           <div className="flex items-center justify-between">
             <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider flex items-center gap-1.5">
               <Type className="w-3.5 h-3.5 text-red-400" />
               {t.textToCompose}
             </label>
-            <span className="text-[10px] text-[#8c6f6f] font-mono">
-              {settings.text.length} {t.charsSuffix}
-            </span>
           </div>
           <textarea
             value={settings.text}
@@ -161,18 +167,19 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
         </section>
 
         {/* 2. POLICE VARIABLE */}
-        <section className="liquid-glass-card p-3.5 rounded-2xl space-y-2.5">
+        <section className="liquid-glass-card p-4 rounded-2xl space-y-3">
           <div className="flex items-center justify-between">
             <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider flex items-center gap-1.5">
               <Sliders className="w-3.5 h-3.5 text-red-400" />
               {t.variableFont} ({fonts.length})
             </label>
             <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
               title={t.importFontTooltip}
-              className="text-[11px] text-red-400 hover:text-red-300 flex items-center gap-1 transition-colors"
+              className="btn-liquid-secondary px-2.5 py-1.5 rounded-lg border border-red-400/30 text-[11px] font-semibold text-red-200 hover:text-white flex items-center gap-1.5 transition-all shrink-0"
             >
-              <Upload className="w-3 h-3" />
+              <Upload className="w-3.5 h-3.5 text-red-400" />
               <span>{t.importFontShort}</span>
             </button>
             <input
@@ -248,66 +255,81 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
           </div>
         </section>
 
-        {/* 3. COULEUR DU TEXTE */}
-        <section className="liquid-glass-card p-3.5 rounded-2xl space-y-2.5">
-          <div className="flex items-center justify-between">
-            <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider flex items-center gap-1.5">
-              <Pipette className="w-3.5 h-3.5 text-red-400" />
-              {t.textColor}
-            </label>
-            <button
-              onClick={onOpenTextColorPicker}
-              className="text-[11px] text-red-400 hover:text-red-300 flex items-center gap-1 font-semibold transition-colors"
-            >
-              <span>{t.colorWheel}</span>
-            </button>
-          </div>
+        {/* 3. COULEUR DU TEXTE (UNIFIÉE POUR TEXTE & POINTS) */}
+        <section className="liquid-glass-card p-4 rounded-2xl space-y-3">
+          {(() => {
+            const activeColor = isDotMode
+              ? settings.dotsColor || settings.textColor || '#FF3366'
+              : settings.textColor || '#FFFFFF';
+            return (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider flex items-center gap-1.5">
+                    <ColorWheelIcon className="w-3.5 h-3.5" />
+                    {t.textColor}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={onOpenTextColorPicker}
+                    className="btn-liquid-secondary px-2.5 py-1.5 rounded-lg border border-red-400/30 text-[11px] text-white font-semibold flex items-center gap-1.5 hover:border-red-300/60 transition-all shrink-0"
+                  >
+                    <ColorWheelIcon className="w-3.5 h-3.5" />
+                    <span>{t.colorWheel}</span>
+                  </button>
+                </div>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={onOpenTextColorPicker}
-              title={t.textColorTooltip}
-              className="w-10 h-10 rounded-xl border border-white/30 shadow-[0_0_12px_rgba(0,0,0,0.6)] flex items-center justify-center flex-shrink-0 transition-transform hover:scale-105"
-              style={{ backgroundColor: settings.textColor || '#FFFFFF' }}
-            >
-              <Pipette className="w-3.5 h-3.5 text-black drop-shadow-sm opacity-60" />
-            </button>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onOpenTextColorPicker}
+                    title={t.textColorTooltip}
+                    className="w-10 h-10 rounded-xl border border-white/30 shadow-[0_0_12px_rgba(0,0,0,0.6)] flex items-center justify-center flex-shrink-0 transition-transform hover:scale-105"
+                    style={{ backgroundColor: activeColor }}
+                  >
+                    <ColorWheelIcon className="w-4 h-4 ring-1 ring-black/40" />
+                  </button>
 
-            <div className="flex-1 flex items-center gap-1.5 bg-black/20 px-3 py-1.5 rounded-xl border border-red-500/20 shadow-inner">
-              <span className="text-red-400 font-mono font-bold text-xs">#</span>
-              <input
-                type="text"
-                value={(settings.textColor || '#FFFFFF').replace('#', '')}
-                onChange={(e) => {
-                  const val = '#' + e.target.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 6);
-                  onUpdateSettings(isDotMode ? { textColor: val, dotsColor: val } : { textColor: val });
-                }}
-                maxLength={6}
-                placeholder="FFFFFF"
-                className="w-full text-xs font-mono font-bold uppercase bg-transparent text-white focus:outline-none"
-              />
-            </div>
-          </div>
+                  <div className="flex-1 flex items-center gap-1.5 bg-black/20 px-3 py-1.5 rounded-xl border border-red-500/20 shadow-inner">
+                    <span className="text-red-400 font-mono font-bold text-xs">#</span>
+                    <input
+                      type="text"
+                      value={activeColor.replace('#', '')}
+                      onChange={(e) => {
+                        const val = '#' + e.target.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 6);
+                        onUpdateSettings(isDotMode ? { textColor: val, dotsColor: val } : { textColor: val });
+                      }}
+                      maxLength={6}
+                      placeholder="FFFFFF"
+                      className="w-full text-xs font-mono font-bold uppercase bg-transparent text-white focus:outline-none"
+                    />
+                  </div>
+                </div>
 
-          <div className="flex items-center justify-between gap-1.5 pt-1">
-            {QUICK_COLORS.map((hex) => (
-              <button
-                key={hex}
-                onClick={() => onUpdateSettings(isDotMode ? { textColor: hex, dotsColor: hex } : { textColor: hex })}
-                title={hex}
-                className={`w-6 h-6 rounded-lg border transition-all ${
-                  (settings.textColor || '#FFFFFF').toUpperCase() === hex.toUpperCase()
-                    ? 'border-white scale-110 shadow-[0_0_10px_rgba(255,255,255,0.7)]'
-                    : 'border-white/20 hover:scale-105'
-                }`}
-                style={{ backgroundColor: hex }}
-              />
-            ))}
-          </div>
+                <div className="flex items-center justify-between gap-1.5 pt-1">
+                  {QUICK_COLORS.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings(isDotMode ? { textColor: hex, dotsColor: hex } : { textColor: hex })
+                      }
+                      title={hex}
+                      className={`w-6 h-6 rounded-lg border transition-all ${
+                        activeColor.toUpperCase() === hex.toUpperCase()
+                          ? 'border-white scale-110 shadow-[0_0_10px_rgba(255,255,255,0.7)]'
+                          : 'border-white/20 hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
+              </>
+            );
+          })()}
         </section>
 
         {/* 4. TAILLE DE POLICE */}
-        <section className="liquid-glass-card p-3.5 rounded-2xl space-y-2.5">
+        <section className="liquid-glass-card p-4 rounded-2xl space-y-3">
           <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider">
             {t.fontSize}
           </label>
@@ -347,7 +369,7 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
         </section>
 
         {/* 5. ALIGNEMENT */}
-        <section className="liquid-glass-card p-3.5 rounded-2xl space-y-2">
+        <section className="liquid-glass-card p-4 rounded-2xl space-y-3">
           <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider">
             {t.alignment}
           </label>
@@ -375,7 +397,7 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
         </section>
 
         {/* 6. DÉTAIL TYPO */}
-        <section className="liquid-glass-card p-3.5 rounded-2xl space-y-3">
+        <section className="liquid-glass-card p-4 rounded-2xl space-y-3">
           <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider">
             {t.typoDetail}
           </label>
@@ -411,10 +433,49 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
               className="w-full cursor-pointer h-1.5 rounded-lg appearance-none"
             />
           </div>
+
+          {/* Profondeur & Épaisseur 3D */}
+          <div className="pt-2.5 border-t border-red-500/15 space-y-2.5">
+            <div className="text-[10px] font-bold text-red-300 uppercase tracking-wider">
+              {t.effect3DTitle}
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex justify-between text-xs text-[#c9adad]">
+                <span>{t.depth3D}</span>
+                <span className="font-mono text-white tabular-nums">{settings.depth3D ?? 0} px</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={30}
+                step={1}
+                value={settings.depth3D ?? 0}
+                onChange={(e) => onUpdateSettings({ depth3D: Number(e.target.value) })}
+                className="w-full cursor-pointer h-1.5 rounded-lg appearance-none"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex justify-between text-xs text-[#c9adad]">
+                <span>{t.thickness3D}</span>
+                <span className="font-mono text-white tabular-nums">{(settings.thickness3D ?? 0).toFixed(1)} px</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={10}
+                step={0.5}
+                value={settings.thickness3D ?? 0}
+                onChange={(e) => onUpdateSettings({ thickness3D: Number(e.target.value) })}
+                className="w-full cursor-pointer h-1.5 rounded-lg appearance-none"
+              />
+            </div>
+          </div>
         </section>
 
         {/* 7. EFFET VISUEL DU TEXTE */}
-        <section className="liquid-glass-card p-3.5 rounded-2xl space-y-3.5 border-red-500/25">
+        <section className="liquid-glass-card p-4 rounded-2xl space-y-3 border-red-500/25">
           <div className="flex items-center justify-between">
             <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-red-400" />
@@ -425,7 +486,7 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-2">
             {EFFECT_ICONS.map(({ id, icon: Icon }) => {
               const isSelected = activeEffectId === id;
               const effectMeta = t.effects[id];
@@ -437,7 +498,7 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
                     setIsCustomAccordionOpen(false);
                   }}
                   title={effectMeta.desc}
-                  className={`p-2 rounded-xl text-left transition-all border ${
+                  className={`p-2.5 rounded-xl text-left transition-all border ${
                     isSelected
                       ? 'btn-liquid-primary shadow-sm border-white/30'
                       : 'btn-liquid-secondary text-[#c9adad] border-red-500/15'
@@ -451,10 +512,8 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
                 </button>
               );
             })}
-          </div>
 
-          {/* Bouton unique + menu dépliant intégré pour l'effet personnalisé à 5 paramètres */}
-          <div className="space-y-2">
+            {/* Bouton Custom Effet placé à côté de Hybride dans la grille */}
             <button
               type="button"
               onClick={() => {
@@ -466,25 +525,30 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
                 }
               }}
               aria-expanded={isCustomAccordionOpen}
-              className={`w-full py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 transition-all ${
+              title={t.effects.custom.desc}
+              className={`p-2.5 rounded-xl text-left transition-all border ${
                 activeEffectId === 'custom'
-                  ? 'btn-liquid-primary shadow-sm border-white/30 text-white'
-                  : 'btn-liquid-secondary border-red-400/25 text-[#e8c8c8] hover:text-white'
+                  ? 'btn-liquid-primary shadow-sm border-white/30'
+                  : 'btn-liquid-secondary text-[#c9adad] border-red-500/15'
               }`}
             >
-              <span className="flex items-center gap-2 min-w-0">
-                <Sliders className="w-3.5 h-3.5 text-red-300 flex-shrink-0" />
-                <span className="truncate">{t.effects.custom.label}</span>
-              </span>
-              <ChevronDown
-                className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 ${
-                  isCustomAccordionOpen ? 'rotate-180' : ''
-                }`}
-              />
+              <div className="flex items-center justify-between gap-1">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <Sliders className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span className="text-[11px] font-bold truncate">{t.effects.custom.label}</span>
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${
+                    isCustomAccordionOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </div>
+              <p className="text-[9px] text-[#8c6f6f] truncate mt-0.5">{t.effects.custom.desc}</p>
             </button>
+          </div>
 
-            {isCustomAccordionOpen && (
-              <div className="space-y-3 p-3 rounded-2xl bg-black/25 border border-red-500/30 shadow-inner">
+          {isCustomAccordionOpen && (
+            <div className="space-y-3 p-3 rounded-2xl bg-black/25 border border-red-500/30 shadow-inner">
                 {/* Aperçu en temps réel des 5 paramètres personnalisés */}
                 <CustomEffectLivePreview
                   language={language}
@@ -621,71 +685,11 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
                 </label>
               </div>
             )}
-          </div>
 
           {isDotMode && (
-            <div className="space-y-3 p-3 rounded-2xl bg-black/25 border border-red-500/30 shadow-inner">
-              
-              {/* Couleur des points */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-white flex items-center gap-1.5">
-                    <CircleDot className="w-3 h-3 text-red-400" />
-                    {t.dotsColor}
-                  </span>
-                  <button
-                    onClick={onOpenDotsColorPicker}
-                    className="text-[10px] text-red-400 hover:text-red-300 font-semibold flex items-center gap-1"
-                  >
-                    <span>{t.colorWheel}</span>
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={onOpenDotsColorPicker}
-                    title={t.dotsColorTooltip}
-                    className="w-8 h-8 rounded-lg border border-white/30 shadow-sm flex items-center justify-center flex-shrink-0 hover:scale-105 transition-transform"
-                    style={{ backgroundColor: settings.dotsColor || '#FF3366' }}
-                  >
-                    <CircleDot className="w-3 h-3 text-white drop-shadow-sm opacity-80" />
-                  </button>
-
-                  <div className="flex-1 flex items-center gap-1.5 bg-black/30 px-2.5 py-1 rounded-lg border border-red-500/20 shadow-inner">
-                    <span className="text-red-400 font-mono font-bold text-xs">#</span>
-                    <input
-                      type="text"
-                      value={(settings.dotsColor || '#FF3366').replace('#', '')}
-                      onChange={(e) => {
-                        const val = '#' + e.target.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 6);
-                        onUpdateSettings({ dotsColor: val });
-                      }}
-                      maxLength={6}
-                      placeholder="FF3366"
-                      className="w-full text-xs font-mono font-bold uppercase bg-transparent text-white focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-1 pt-0.5">
-                  {QUICK_DOTS_COLORS.map((hex) => (
-                    <button
-                      key={hex}
-                      onClick={() => onUpdateSettings({ dotsColor: hex })}
-                      title={hex}
-                      className={`w-5 h-5 rounded-md border transition-all ${
-                        (settings.dotsColor || '#FF3366').toUpperCase() === hex.toUpperCase()
-                          ? 'border-white scale-110 shadow-[0_0_8px_rgba(255,255,255,0.8)]'
-                          : 'border-white/20 hover:scale-105'
-                      }`}
-                      style={{ backgroundColor: hex }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Slider Taille de la trame de points */}
-              <div className="space-y-1.5 pt-1 border-t border-red-500/15">
+            <div className="space-y-2 p-3 rounded-2xl bg-black/25 border border-red-500/30 shadow-inner">
+              {/* Slider Taille de la trame de points (couleur unifiée dans la section Couleur) */}
+              <div className="space-y-1.5">
                 <div className="flex justify-between text-xs text-[#c9adad]">
                   <span className="font-semibold text-white">{t.dotGridSize}</span>
                   <span className="font-mono text-red-300 font-bold">{settings.dotSize ?? 8} px</span>
@@ -745,7 +749,7 @@ export const LeftColumn: React.FC<LeftColumnProps> = ({
         </section>
 
         {/* 8. ONDE DE MOUVEMENT */}
-        <section className="liquid-glass-card p-3.5 rounded-2xl space-y-3 border-red-500/30">
+        <section className="liquid-glass-card p-4 rounded-2xl space-y-3 border-red-500/30">
           <div className="flex items-center gap-1.5">
             <Waves className="w-3.5 h-3.5 text-red-400" />
             <label className="text-[11px] font-bold text-red-300 uppercase tracking-wider">

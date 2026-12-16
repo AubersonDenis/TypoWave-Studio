@@ -179,9 +179,30 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
               );
             }
 
+            const depth3D = Math.max(0, Math.round((settings.depth3D ?? 0) * scaleRatio));
+            const thickness3D = Math.max(0, (settings.thickness3D ?? 0) * scaleRatio);
+
+            const buildExtrusionShadow = (baseHex: string, layers: number): string => {
+              if (layers <= 0) return '';
+              const parts: string[] = [];
+              const step = Math.max(1, Math.ceil(layers / 18));
+              for (let i = 1; i <= layers; i += step) {
+                parts.push(`${i}px ${i}px 0 rgba(0, 0, 0, ${Math.min(0.9, 0.35 + (i / layers) * 0.45).toFixed(2)})`);
+              }
+              parts.push(`${layers + 1}px ${layers + 1}px ${Math.max(4, layers)}px ${baseHex}44`);
+              return parts.join(', ');
+            };
+
             // Rendu exclusivement en petits points (sans démarcation ni silhouette sous-jacente)
             if (state.dotEffectActive) {
               const scaledDotGridSize = Math.max(2, Math.round(state.dotGridSize * scaleRatio * 10) / 10);
+              const filterParts: string[] = [];
+              if (depth3D > 0) {
+                filterParts.push(`drop-shadow(${Math.round(depth3D * 0.6)}px ${Math.round(depth3D * 0.6)}px 0 rgba(0,0,0,0.85))`);
+              }
+              if (state.textShadow !== 'none') {
+                filterParts.push(`drop-shadow(0 0 10px ${state.dotsColor}88)`);
+              }
               return (
                 <span
                   key={idx}
@@ -191,7 +212,7 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
                     marginRight: `${state.letterSpacingEm}em`,
                     transform: state.transform,
                     transformOrigin: 'center bottom',
-                    filter: state.textShadow !== 'none' ? `drop-shadow(0 0 10px ${state.dotsColor}88)` : 'none',
+                    filter: filterParts.length > 0 ? filterParts.join(' ') : 'none',
                   }}
                 >
                   {/* Trame de petits points composant exclusivement chaque lettre */}
@@ -204,6 +225,7 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
                       backgroundClip: 'text',
                       WebkitTextFillColor: 'transparent',
                       color: 'transparent',
+                      WebkitTextStroke: thickness3D > 0 ? `${thickness3D.toFixed(1)}px ${state.dotsColor}` : undefined,
                     }}
                   >
                     {state.char}
@@ -211,6 +233,14 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
                 </span>
               );
             }
+
+            const extrusionShadow = buildExtrusionShadow(state.color, depth3D);
+            const combinedShadow = [
+              extrusionShadow,
+              state.textShadow !== 'none' ? state.textShadow : '',
+            ]
+              .filter(Boolean)
+              .join(', ');
 
             // Rendu standard ou glitch
             return (
@@ -223,7 +253,8 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
                   transform: state.transform,
                   transformOrigin: 'center bottom',
                   color: state.color,
-                  textShadow: state.textShadow,
+                  WebkitTextStroke: thickness3D > 0 ? `${thickness3D.toFixed(1)}px ${state.color}` : undefined,
+                  textShadow: combinedShadow || 'none',
                 }}
               >
                 {state.char}

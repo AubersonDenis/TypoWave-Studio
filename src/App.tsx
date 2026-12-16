@@ -76,6 +76,8 @@ export default function App() {
     effectIntensity: 75,
     glowIntensity: 40,
     dotSize: 8,
+    depth3D: 0,
+    thickness3D: 0,
     customEffect: { ...DEFAULT_CUSTOM_EFFECT },
   }));
 
@@ -164,7 +166,7 @@ export default function App() {
     }, 3500);
   }, []);
 
-  // Fermeture propre des menus hamburger / modales via Échap
+  // Raccourcis clavier globaux : Échap (fermer) & Espace (lecture/pause musique)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -175,11 +177,27 @@ export default function App() {
           setIsLeftDrawerOpen(false);
           setIsRightDrawerOpen(false);
         }
+        return;
+      }
+
+      if (e.code === 'Space' || e.key === ' ') {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        audioEngine.togglePlayPause();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isColorPickerOpen, isExportOpen, isAboutOpen]);
+  }, [isColorPickerOpen, isExportOpen, isAboutOpen, audioEngine]);
 
   // Chargement de la police active via Google Fonts
   useEffect(() => {
@@ -638,6 +656,19 @@ export default function App() {
             ctx.fillText(char, -shift, 0);
           }
 
+          // Extrusion 3D (profondeur) fidèle à l'aperçu
+          const depth3D = Math.max(0, Math.round((currentTypo.depth3D ?? 0) * fitScale));
+          const thickness3D = Math.max(0, (currentTypo.thickness3D ?? 0) * fitScale);
+
+          if (depth3D > 0) {
+            ctx.shadowBlur = 0;
+            const step = Math.max(1, Math.ceil(depth3D / 18));
+            for (let i = depth3D; i >= 1; i -= step) {
+              ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.9, 0.35 + (i / depth3D) * 0.45).toFixed(2)})`;
+              ctx.fillText(char, i, i);
+            }
+          }
+
           if (glowBlur > 0) {
             ctx.shadowColor = activeColor;
             ctx.shadowBlur = glowBlur;
@@ -645,8 +676,17 @@ export default function App() {
             ctx.shadowBlur = 0;
           }
 
+          // Épaisseur du trait 3D (stroke) fidèle à l'aperçu
+          if (thickness3D > 0) {
+            ctx.lineJoin = 'round';
+            ctx.miterLimit = 2;
+            ctx.lineWidth = thickness3D * 2;
+            ctx.strokeStyle = activeColor;
+            ctx.strokeText(char, 0, 0);
+          }
+
           ctx.fillStyle = s.dotEffectActive
-            ? getDotPattern(s.dotGridSize, s.dotRadiusPercent, s.dotsColor)
+            ? getDotPattern(s.dotGridSize * fitScale, s.dotRadiusPercent, s.dotsColor)
             : s.color;
           ctx.fillText(char, 0, 0);
           ctx.restore();
@@ -739,10 +779,6 @@ export default function App() {
                 setColorPickerTarget('text');
                 setIsColorPickerOpen(true);
               }}
-              onOpenDotsColorPicker={() => {
-                setColorPickerTarget('dots');
-                setIsColorPickerOpen(true);
-              }}
               onClose={() => setIsLeftDrawerOpen(false)}
             />
           </div>
@@ -790,9 +826,6 @@ export default function App() {
               activeSavedTrackId={activeSavedTrackId}
               onSelectSavedTrack={handleSelectSavedTrack}
               onDeleteSavedTrack={handleDeleteSavedTrack}
-              onOpenExportModal={() => handleOpenExportModal('still')}
-              onSaveProject={handleSaveProject}
-              onLoadProject={handleLoadProject}
               onClose={() => setIsRightDrawerOpen(false)}
             />
           </div>
@@ -836,6 +869,7 @@ export default function App() {
         settings={typography}
         renderFrameToCanvas={renderFrameToCanvas}
         audioDestination={isExportOpen ? audioEngine.getAudioStreamDestination() : null}
+        isAudioActiveForVideo={audioFilePlaying || audioEngine.isMicActive}
       />
 
       {/* 5. Modale pédagogique d'aide */}
@@ -852,7 +886,15 @@ export default function App() {
         onClose={() => setIsColorPickerOpen(false)}
         title={colorPickerTarget === 'text' ? t.colorPicker.textModalTitle : t.colorPicker.dotsModalTitle}
         subtitle={colorPickerTarget === 'text' ? t.colorPicker.textModalSubtitle : t.colorPicker.dotsModalSubtitle}
-        currentColor={colorPickerTarget === 'text' ? (typography.textColor || '#FFFFFF') : (typography.dotsColor || '#FF3366')}
+        currentColor={
+          colorPickerTarget === 'text'
+            ? (typography.effect === 'dots' ||
+              typography.effect === 'hybrid' ||
+              (typography.effect === 'custom' && Boolean(typography.customEffect?.useDots))
+                ? typography.dotsColor || typography.textColor || '#FF3366'
+                : typography.textColor || '#FFFFFF')
+            : typography.dotsColor || '#FF3366'
+        }
         onSelectColor={(hex) => {
           if (colorPickerTarget === 'text') {
             setTypography((prev) => {

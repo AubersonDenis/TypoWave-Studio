@@ -12,9 +12,6 @@ import {
   Music, 
   Volume2, 
   Activity, 
-  Download, 
-  Save, 
-  FolderOpen, 
   AlertTriangle,
   Radio,
   SlidersHorizontal,
@@ -38,9 +35,6 @@ interface RightColumnProps {
   activeSavedTrackId: string | null;
   onSelectSavedTrack: (id: string) => void;
   onDeleteSavedTrack: (id: string) => void;
-  onOpenExportModal: () => void;
-  onSaveProject: () => void;
-  onLoadProject: (file: File) => void;
   onClose?: () => void;
 }
 
@@ -59,13 +53,9 @@ export const RightColumn: React.FC<RightColumnProps> = ({
   activeSavedTrackId,
   onSelectSavedTrack,
   onDeleteSavedTrack,
-  onOpenExportModal,
-  onSaveProject,
-  onLoadProject,
   onClose,
 }) => {
   const waveformCanvasRef = useRef<HTMLCanvasElement>(null);
-  const fileInputProjectRef = useRef<HTMLInputElement>(null);
   const [showDetailedEq, setShowDetailedEq] = useState(false);
   const t = TRANSLATIONS[language].right;
 
@@ -208,17 +198,11 @@ export const RightColumn: React.FC<RightColumnProps> = ({
     }
   };
 
-  const handleProjectFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      onLoadProject(e.target.files[0]);
-    }
-  };
-
   return (
     <div className="w-full h-full rounded-t-3xl md:rounded-none border-t md:border-t-0 md:border-l border-[rgba(255,100,100,0.2)] liquid-glass-drawer flex flex-col">
       <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mt-2 md:hidden flex-shrink-0" />
       {onClose && (
-        <div className="px-4 py-2.5 md:py-3 border-b border-[rgba(255,100,100,0.12)] flex items-center justify-between flex-shrink-0">
+        <div className="px-4 py-3 border-b border-[rgba(255,100,100,0.12)] flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2">
             <Sliders className="w-4 h-4 text-red-400" />
             <span className="text-xs font-bold tracking-wide text-white uppercase">{t.drawerTitle}</span>
@@ -232,7 +216,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
           </button>
         </div>
       )}
-      <div className="flex-1 overflow-y-auto p-4 space-y-5">
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
 
         {/* 1. VARIABLE AXES DYNAMIQUES */}
         <section className="space-y-3">
@@ -246,7 +230,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
             </span>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {currentFont.axes.map((axis) => {
               const baseVal = settings.baseAxes[axis.tag] !== undefined
                 ? settings.baseAxes[axis.tag]
@@ -257,7 +241,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
               return (
                 <div
                   key={axis.tag}
-                  className="liquid-glass-card p-3 rounded-2xl space-y-1.5"
+                  className="liquid-glass-card p-4 rounded-2xl space-y-2"
                 >
                   <div className="flex items-center justify-between">
                     <div>
@@ -297,7 +281,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
         </section>
 
         {/* 2. ENVIRONNEMENT & RÉGLAGE MICRO / AUDIO */}
-        <section className="liquid-glass-card p-3.5 rounded-2xl space-y-3">
+        <section className="liquid-glass-card p-4 rounded-2xl space-y-3">
           <div className="flex items-center justify-between">
             <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider flex items-center gap-1.5">
               <Radio className="w-3.5 h-3.5 text-red-400" />
@@ -523,7 +507,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
         </section>
 
         {/* 3. ONDE SONORE REDESIGNÉE EN VERRE LIQUIDE */}
-        <section className="liquid-glass-card p-3.5 rounded-2xl space-y-2.5">
+        <section className="liquid-glass-card p-4 rounded-2xl space-y-3">
           <div className="flex items-center justify-between">
             <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider flex items-center gap-1.5">
               <Activity className="w-3.5 h-3.5 text-red-400" />
@@ -548,42 +532,6 @@ export const RightColumn: React.FC<RightColumnProps> = ({
                 <span>{t.oscilloscopeBadge}</span>
               </div>
             </div>
-          </div>
-        </section>
-
-        {/* 4. ACTIONS : EXPORT ET SAUVEGARDE PROJET */}
-        <section className="space-y-2 pt-1">
-          <button
-            onClick={onOpenExportModal}
-            className="w-full py-2.5 px-4 rounded-xl btn-liquid-primary font-bold text-xs flex items-center justify-center gap-2 shadow-lg"
-          >
-            <Download className="w-4 h-4" />
-            <span>{t.exportBtn}</span>
-          </button>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={onSaveProject}
-              className="py-2 px-3 rounded-xl btn-liquid-secondary text-xs font-semibold flex items-center justify-center gap-1.5"
-            >
-              <Save className="w-3.5 h-3.5 text-red-400" />
-              <span>{t.saveProjectBtn}</span>
-            </button>
-
-            <button
-              onClick={() => fileInputProjectRef.current?.click()}
-              className="py-2 px-3 rounded-xl btn-liquid-secondary text-xs font-semibold flex items-center justify-center gap-1.5"
-            >
-              <FolderOpen className="w-3.5 h-3.5 text-rose-400" />
-              <span>{t.loadBtn}</span>
-            </button>
-            <input
-              ref={fileInputProjectRef}
-              type="file"
-              accept=".json"
-              onChange={handleProjectFileChange}
-              className="hidden"
-            />
           </div>
         </section>
 

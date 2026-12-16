@@ -92,14 +92,14 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="h-14 flex-shrink-0 border-b border-[rgba(255,100,100,0.14)] liquid-glass px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-4 z-40 relative">
+    <header className="h-14 flex-shrink-0 border-b border-[rgba(255,100,100,0.14)] liquid-glass px-4 flex items-center justify-between gap-2 z-40 relative">
       {/* Zone gauche : Hamburger Typo & Marque */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
         <button
           onClick={onToggleLeftDrawer}
           aria-expanded={isLeftDrawerOpen}
           title={t.typoToggleTitle}
-          className={`flex items-center gap-2 px-2.5 sm:px-3 py-2 min-h-[40px] text-xs font-semibold rounded-xl transition-all whitespace-nowrap shrink-0 ${
+          className={`flex items-center gap-2 px-3 py-2 min-h-[40px] text-xs font-semibold rounded-xl transition-all whitespace-nowrap shrink-0 ${
             isLeftDrawerOpen
               ? 'btn-liquid-primary shadow-md'
               : 'btn-liquid-secondary'
@@ -119,8 +119,37 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Zone droite : Menu d'Export toujours visible + Hamburgers Audio/Axes & Studio */}
-      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+      {/* Zone droite : Sauvegarde/Chargement (icônes) + Export + Hamburgers */}
+      <div className="flex items-center gap-2 shrink-0">
+        {/* Icônes Sauvegarder / Charger Projet (sans texte) */}
+        <div className="flex items-center gap-1 p-1 rounded-xl liquid-glass-subtle border border-red-500/25">
+          <button
+            type="button"
+            onClick={onSaveProject}
+            title={t.saveProject}
+            aria-label={t.saveProject}
+            className="w-8 h-8 flex items-center justify-center rounded-lg text-[#f3e8e8] hover:text-white hover:bg-red-950/60 transition-colors shrink-0"
+          >
+            <Save className="w-4 h-4 text-red-400" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => projectFileInputRef.current?.click()}
+            title={t.loadProject}
+            aria-label={t.loadProject}
+            className="w-8 h-8 flex items-center justify-center rounded-lg text-[#f3e8e8] hover:text-white hover:bg-red-950/60 transition-colors shrink-0"
+          >
+            <FolderOpen className="w-4 h-4 text-rose-400" />
+          </button>
+          <input
+            ref={projectFileInputRef}
+            type="file"
+            accept=".json"
+            onChange={handleProjectUpload}
+            className="hidden"
+          />
+        </div>
         {/* Menu d'Export permanent (jamais caché dans un hamburger) */}
         <div className="flex items-center gap-1 p-1 rounded-xl liquid-glass-subtle border border-red-500/25">
           <button
@@ -262,35 +291,6 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                 </span>
               </button>
-
-              {/* Gestion de projet */}
-              <div className="pt-1 border-t border-red-500/15 space-y-1">
-                <button
-                  onClick={() => {
-                    onSaveProject();
-                    setIsStudioMenuOpen(false);
-                  }}
-                  className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#f3e8e8] hover:text-white hover:bg-red-950/50 transition-colors flex items-center gap-2.5 whitespace-nowrap"
-                >
-                  <Save className="w-4 h-4 text-red-400 shrink-0" />
-                  <span>{t.saveProject}</span>
-                </button>
-
-                <button
-                  onClick={() => projectFileInputRef.current?.click()}
-                  className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#f3e8e8] hover:text-white hover:bg-red-950/50 transition-colors flex items-center gap-2.5 whitespace-nowrap"
-                >
-                  <FolderOpen className="w-4 h-4 text-rose-400 shrink-0" />
-                  <span>{t.loadProject}</span>
-                </button>
-                <input
-                  ref={projectFileInputRef}
-                  type="file"
-                  accept=".json"
-                  onChange={handleProjectUpload}
-                  className="hidden"
-                />
-              </div>
 
               {/* Langue (FR / EN) juste au-dessus du bouton Guide & Mapping Audio */}
               <div className="pt-1 border-t border-red-500/15 space-y-1">

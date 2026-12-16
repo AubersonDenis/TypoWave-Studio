@@ -149,8 +149,18 @@ export const CustomEffectLivePreview: React.FC<CustomEffectLivePreviewProps> = (
               );
             }
 
+            const miniDepth = Math.round((settings.depth3D ?? 0) * 0.25);
+            const miniThickness = (settings.thickness3D ?? 0) * 0.25;
+            const miniExtrusion =
+              miniDepth > 0
+                ? `${miniDepth}px ${miniDepth}px 0 rgba(0,0,0,0.85)`
+                : '';
+
             if (state.dotEffectActive) {
               const miniDotGrid = Math.max(2, Math.round(state.dotGridSize * 0.45 * 10) / 10);
+              const filterParts: string[] = [];
+              if (miniDepth > 0) filterParts.push(`drop-shadow(${miniDepth}px ${miniDepth}px 0 rgba(0,0,0,0.85))`);
+              if (state.textShadow !== 'none') filterParts.push(`drop-shadow(0 0 6px ${state.dotsColor}88)`);
               return (
                 <span
                   key={idx}
@@ -160,10 +170,7 @@ export const CustomEffectLivePreview: React.FC<CustomEffectLivePreviewProps> = (
                     marginRight: `${state.letterSpacingEm}em`,
                     transform: state.transform,
                     transformOrigin: 'center bottom',
-                    filter:
-                      state.textShadow !== 'none'
-                        ? `drop-shadow(0 0 6px ${state.dotsColor}88)`
-                        : 'none',
+                    filter: filterParts.length > 0 ? filterParts.join(' ') : 'none',
                   }}
                 >
                   <span
@@ -175,6 +182,7 @@ export const CustomEffectLivePreview: React.FC<CustomEffectLivePreviewProps> = (
                       backgroundClip: 'text',
                       WebkitTextFillColor: 'transparent',
                       color: 'transparent',
+                      WebkitTextStroke: miniThickness > 0 ? `${miniThickness.toFixed(1)}px ${state.dotsColor}` : undefined,
                     }}
                   >
                     {state.char}
@@ -182,6 +190,13 @@ export const CustomEffectLivePreview: React.FC<CustomEffectLivePreviewProps> = (
                 </span>
               );
             }
+
+            const combinedShadow = [
+              miniExtrusion,
+              state.textShadow !== 'none' ? state.textShadow : '',
+            ]
+              .filter(Boolean)
+              .join(', ');
 
             return (
               <span
@@ -193,7 +208,8 @@ export const CustomEffectLivePreview: React.FC<CustomEffectLivePreviewProps> = (
                   transform: state.transform,
                   transformOrigin: 'center bottom',
                   color: state.color,
-                  textShadow: state.textShadow,
+                  WebkitTextStroke: miniThickness > 0 ? `${miniThickness.toFixed(1)}px ${state.color}` : undefined,
+                  textShadow: combinedShadow || 'none',
                 }}
               >
                 {state.char}

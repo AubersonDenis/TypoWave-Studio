@@ -197,14 +197,27 @@ export class AudioEngine {
    */
   public setEnabled(enabled: boolean) {
     this.isEnabled = enabled;
-    if (this.ctx && this.gainNode) {
-      if (!this.isEnabled) {
+    if (!this.isEnabled) {
+      this.resetSmoothedMetrics();
+      if (this.ctx && this.gainNode) {
+        this.gainNode.gain.cancelScheduledValues(this.ctx.currentTime);
         this.gainNode.gain.setValueAtTime(0, this.ctx.currentTime);
-      } else {
-        this.setVolume(this.volumeLevel);
       }
+    } else if (this.ctx && this.gainNode) {
+      this.setVolume(this.volumeLevel);
     }
     this.notifyStateChange();
+  }
+
+  private resetSmoothedMetrics() {
+    this.smoothedBass = 0;
+    this.smoothedMid = 0;
+    this.smoothedTreble = 0;
+    this.smoothedRms = 0;
+    this.smoothedBeat = 0;
+    this.prevRawBass = 0;
+    this.smoothedPeakL = 0;
+    this.smoothedPeakR = 0;
   }
 
   public getIsEnabled(): boolean {
@@ -218,7 +231,8 @@ export class AudioEngine {
     this.volumeLevel = Math.max(0, Math.min(100, volume));
     if (this.gainNode && this.ctx && this.isEnabled) {
       const gainValue = (this.volumeLevel / 100) * 1.5;
-      this.gainNode.gain.setTargetAtTime(gainValue, this.ctx.currentTime, 0.03);
+      this.gainNode.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.gainNode.gain.setValueAtTime(gainValue, this.ctx.currentTime);
     }
     this.notifyStateChange();
   }
@@ -509,11 +523,17 @@ export class AudioEngine {
     this.initContext();
     if (!this.audioElement || this.currentSourceType !== 'file') return;
 
+    // Sur Safari, lancer resume() sans bloquer audio.play() préserve la chaîne du geste utilisateur
     if (this.ctx && this.ctx.state === 'suspended') {
-      await this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
 
     try {
+      if (this.ctx && this.gainNode && this.isEnabled) {
+        const gainValue = (this.volumeLevel / 100) * 1.5;
+        this.gainNode.gain.cancelScheduledValues(this.ctx.currentTime);
+        this.gainNode.gain.setValueAtTime(gainValue, this.ctx.currentTime);
+      }
       await this.audioElement.play();
       this.isFilePlaying = true;
       this.notifyStateChange();
@@ -530,14 +550,22 @@ export class AudioEngine {
   public pauseFile(): void {
     if (this.audioElement) {
       this.audioElement.pause();
-      this.isFilePlaying = false;
-      this.notifyStateChange();
     }
+    if (this.ctx && this.gainNode && this.currentSourceType === 'file') {
+      this.gainNode.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.gainNode.gain.setValueAtTime(0, this.ctx.currentTime);
+    }
+    this.resetSmoothedMetrics();
+    this.isFilePlaying = false;
+    this.notifyStateChange();
   }
 
   public togglePlayPause(): void {
     if (!this.audioElement) {
       this.initContext();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
     }
     const audio = this.audioElement;
     if (!audio || !audio.src) {
@@ -563,24 +591,24 @@ export class AudioEngine {
    * Calcul continu des métriques sonores (Basses, Médiums, Aigus, RMS, VU-mètres)
    */
   public getMetrics(): AudioMetrics {
-    if (!this.isEnabled || !this.analyserNode || !this.freqData || !this.timeData) {
-      this.smoothedBass *= 0.82;
-      this.smoothedMid *= 0.82;
-      this.smoothedTreble *= 0.82;
-      this.smoothedRms *= 0.82;
-      this.smoothedBeat *= 0.75;
-      this.prevRawBass *= 0.82;
-      this.smoothedPeakL *= 0.82;
-      this.smoothedPeakR *= 0.82;
+    const isFileStopped = this.currentSourceType === 'file' && !this.isFilePlaying;
+    if (
+      !this.isEnabled ||
+      isFileStopped ||
+      !this.analyserNode ||
+      !this.freqData ||
+      !this.timeData
+    ) {
+      this.resetSmoothedMetrics();
 
       return {
-        bass: this.smoothedBass,
-        mid: this.smoothedMid,
-        treble: this.smoothedTreble,
-        rms: this.smoothedRms,
-        beat: this.smoothedBeat,
-        peakL: this.smoothedPeakL,
-        peakR: this.smoothedPeakR,
+        bass: 0,
+        mid: 0,
+        treble: 0,
+        rms: 0,
+        beat: 0,
+        peakL: 0,
+        peakR: 0,
         timeDomain: new Float32Array(512),
       };
     }

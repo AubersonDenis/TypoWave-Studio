@@ -56,6 +56,8 @@ export interface TypographySettings {
   effectIntensity: number; // Intensité de l'effet 0 à 100%
   glowIntensity: number;   // Halo néon 0 à 100%
   dotSize: number;         // Taille de la trame de points (défaut: 8px)
+  depth3D?: number;        // Profondeur d'extrusion 3D en px (0 à 30)
+  thickness3D?: number;    // Épaisseur de contour / corps 3D en px (0 à 10)
   customEffect?: CustomEffectSettings;
 }
 

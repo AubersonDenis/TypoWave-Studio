@@ -175,6 +175,17 @@ export function isMp4RecordingSupported(): boolean {
   ].some((type) => MediaRecorder.isTypeSupported(type));
 }
 
+export function isFirefoxBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /firefox/i.test(navigator.userAgent);
+}
+
+export function isSafariBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  return /safari/i.test(ua) && !/chrome|crios|android|fxios|edg/i.test(ua);
+}
+
 /**
  * Enregistrement de l'animation en vidéo MP4 / WebM via MediaRecorder
  */
@@ -188,7 +199,8 @@ export async function recordAnimationVideo(
   includeAudio = false,
   audioDestination?: MediaStreamAudioDestinationNode | null,
   onProgress?: (progress0to1: number) => void,
-  options?: Partial<VideoExportOptions>
+  options?: Partial<VideoExportOptions>,
+  isAudioActivelyPlaying = false
 ): Promise<Blob> {
   if (!isVideoRecordingSupported()) {
     throw new Error("L'enregistrement vidéo n'est pas supporté sur ce navigateur mobile. Utilisez l'export PNG ou SVG.");
@@ -196,94 +208,185 @@ export async function recordAnimationVideo(
 
   const format: VideoExportFormat = options?.format ?? 'mp4';
   const backgroundMode: VideoBackgroundMode = options?.backgroundMode ?? 'studio';
+  const firefox = isFirefoxBrowser();
+  const safari = isSafariBrowser();
 
   const canvas = document.createElement('canvas');
   canvas.width = 1280;
   canvas.height = 720;
+  // Indispensable pour Firefox et Safari : un canvas non attaché au DOM peut produire un flux figé ou vide
+  canvas.style.position = 'fixed';
+  canvas.style.left = '-99999px';
+  canvas.style.top = '0';
+  canvas.style.width = '1280px';
+  canvas.style.height = '720px';
+  canvas.style.opacity = '0';
+  canvas.style.pointerEvents = 'none';
+  canvas.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(canvas);
 
-  // Dessiner la première frame avant de démarrer l'enregistrement pour éviter une image vide/figée
-  renderFrameToCanvas(canvas, 0, backgroundMode);
-
-  // Création du flux canvas 60 fps
-  const canvasStream = canvas.captureStream(60);
-
-  // Ajout de la piste audio si demandée et disponible
-  let combinedStream = canvasStream;
-  if (includeAudio && audioDestination && audioDestination.stream.getAudioTracks().length > 0) {
-    const audioTrack = audioDestination.stream.getAudioTracks()[0];
-    combinedStream = new MediaStream([canvasStream.getVideoTracks()[0], audioTrack]);
-  }
-
-  // Choix du codec selon le format explicitement sélectionné par l'utilisateur
-  const mp4Candidates = [
-    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-    'video/mp4;codecs=avc1',
-    'video/mp4',
-  ];
-  const webmCandidates = [
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm',
-  ];
-  const candidateTypes =
-    format === 'webm'
-      ? [...webmCandidates, ...mp4Candidates]
-      : [...mp4Candidates, ...webmCandidates];
-
-  const mimeType = candidateTypes.find((type) => MediaRecorder.isTypeSupported(type)) || '';
-
-  const recorderOptions: MediaRecorderOptions = mimeType
-    ? { mimeType, videoBitsPerSecond: 8000000 }
-    : { videoBitsPerSecond: 8000000 };
-
-  const recorder = new MediaRecorder(combinedStream, recorderOptions);
-  const resolvedMimeType = recorder.mimeType || mimeType || (format === 'mp4' ? 'video/mp4' : 'video/webm');
-
-  const chunks: Blob[] = [];
-  recorder.ondataavailable = (e) => {
-    if (e.data && e.data.size > 0) {
-      chunks.push(e.data);
+  const cleanupCanvas = () => {
+    if (canvas.parentNode) {
+      canvas.parentNode.removeChild(canvas);
     }
   };
 
-  return new Promise((resolve, reject) => {
-    const startTime = performance.now();
-    let animationFrameId = 0;
-    let finished = false;
-    recorder.start(100);
+  try {
+    // Dessiner la première frame avant de démarrer l'enregistrement
+    renderFrameToCanvas(canvas, 0, backgroundMode);
 
-    const renderLoop = (now: number) => {
-      if (finished) return;
-      const elapsed = Math.max(0, (now - startTime) / 1000);
-      const progress = Math.min(1, elapsed / durationSeconds);
+    // Création du flux canvas (repli 30fps / auto si le navigateur rejette 60fps)
+    let canvasStream: MediaStream;
+    try {
+      canvasStream = canvas.captureStream(safari ? 30 : 60);
+    } catch {
+      canvasStream = canvas.captureStream();
+    }
 
-      if (onProgress) {
-        onProgress(progress);
+    // Ajout de la piste audio uniquement si l'audio joue activement (évite le blocage Firefox/Safari sur flux muet)
+    let combinedStream = canvasStream;
+    if (
+      includeAudio &&
+      isAudioActivelyPlaying &&
+      audioDestination &&
+      audioDestination.stream.getAudioTracks().length > 0
+    ) {
+      const audioTrack = audioDestination.stream.getAudioTracks()[0];
+      if (audioTrack.readyState === 'live') {
+        combinedStream = new MediaStream([...canvasStream.getVideoTracks(), audioTrack]);
       }
+    }
 
-      renderFrameToCanvas(canvas, elapsed, backgroundMode);
+    // Choix du codec selon le navigateur et le format demandé
+    const mp4Candidates = [
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4;codecs=avc1',
+      'video/mp4',
+    ];
+    const webmCandidates = firefox
+      ? ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm']
+      : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
 
-      if (elapsed < durationSeconds) {
-        animationFrameId = requestAnimationFrame(renderLoop);
-      } else {
-        finished = true;
-        cancelAnimationFrame(animationFrameId);
-        recorder.onstop = () => {
-          const finalBlob = new Blob(chunks, { type: resolvedMimeType });
-          resolve(finalBlob);
-        };
-        if (recorder.state !== 'inactive') {
-          recorder.stop();
+    const candidateTypes =
+      format === 'webm' || firefox
+        ? [...webmCandidates, ...mp4Candidates]
+        : [...mp4Candidates, ...webmCandidates];
+
+    const supportedTypes = candidateTypes.filter((type) => {
+      try {
+        return MediaRecorder.isTypeSupported(type);
+      } catch {
+        return false;
+      }
+    });
+
+    // Instanciation robuste avec repli progressif (essentiel pour Firefox et Safari)
+    let recorder: MediaRecorder | null = null;
+    for (const candidate of supportedTypes) {
+      try {
+        recorder = safari
+          ? new MediaRecorder(combinedStream, { mimeType: candidate })
+          : new MediaRecorder(combinedStream, {
+              mimeType: candidate,
+              videoBitsPerSecond: 6000000,
+            });
+        break;
+      } catch {
+        try {
+          recorder = new MediaRecorder(combinedStream, { mimeType: candidate });
+          break;
+        } catch {
+          // Essayer le codec suivant
         }
       }
+    }
+    if (!recorder) {
+      try {
+        recorder = new MediaRecorder(combinedStream);
+      } catch {
+        // Ultime repli : flux vidéo seul si la piste audio cause le rejet
+        recorder = new MediaRecorder(canvasStream);
+      }
+    }
+
+    const resolvedMimeType =
+      recorder.mimeType || supportedTypes[0] || (format === 'mp4' && !firefox ? 'video/mp4' : 'video/webm');
+
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) {
+        chunks.push(e.data);
+      }
     };
 
-    animationFrameId = requestAnimationFrame(renderLoop);
+    return await new Promise<Blob>((resolve, reject) => {
+      const startTime = performance.now();
+      let animationFrameId = 0;
+      let finished = false;
 
-    recorder.onerror = (err) => {
-      finished = true;
-      cancelAnimationFrame(animationFrameId);
-      reject(err);
-    };
-  });
+      recorder!.onstop = () => {
+        cleanupCanvas();
+        const finalBlob = new Blob(chunks, { type: resolvedMimeType });
+        if (finalBlob.size === 0) {
+          reject(
+            new Error(
+              "Aucune donnée vidéo n'a été générée par ce navigateur. Essayez Chrome/Edge ou vérifiez que l'onglet reste actif pendant la capture."
+            )
+          );
+          return;
+        }
+        resolve(finalBlob);
+      };
+
+      recorder!.onerror = (err) => {
+        finished = true;
+        cancelAnimationFrame(animationFrameId);
+        cleanupCanvas();
+        reject(err);
+      };
+
+      if (safari) {
+        try {
+          recorder!.start(1000);
+        } catch {
+          recorder!.start();
+        }
+      } else {
+        recorder!.start(250);
+      }
+
+      const renderLoop = (now: number) => {
+        if (finished) return;
+        const elapsed = Math.max(0, (now - startTime) / 1000);
+        const progress = Math.min(1, elapsed / durationSeconds);
+
+        if (onProgress) {
+          onProgress(progress);
+        }
+
+        renderFrameToCanvas(canvas, elapsed, backgroundMode);
+
+        if (elapsed < durationSeconds) {
+          animationFrameId = requestAnimationFrame(renderLoop);
+        } else {
+          finished = true;
+          cancelAnimationFrame(animationFrameId);
+          try {
+            if (recorder!.state === 'recording') {
+              recorder!.requestData();
+              recorder!.stop();
+            }
+          } catch (stopErr) {
+            cleanupCanvas();
+            reject(stopErr);
+          }
+        }
+      };
+
+      animationFrameId = requestAnimationFrame(renderLoop);
+    });
+  } catch (err) {
+    cleanupCanvas();
+    throw err;
+  }
 }
