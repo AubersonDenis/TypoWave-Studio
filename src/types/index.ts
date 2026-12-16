@@ -29,7 +29,16 @@ export interface FontItem {
 
 export type TextAlignment = 'left' | 'center' | 'right' | 'justify';
 
-export type TextKineticEffect = 'wave' | 'glitch' | 'dots' | 'pulse' | 'hybrid';
+export type TextKineticEffect = 'wave' | 'glitch' | 'dots' | 'pulse' | 'hybrid' | 'custom';
+
+export interface CustomEffectSettings {
+  verticalBounce: number;   // 0 à 100 % : rebond / vague verticale
+  scalePulse: number;       // 0 à 100 % : pulsation d'échelle sur les kicks
+  rotationAngle: number;    // 0 à 45 ° : balancement / rotation cinétique
+  horizontalSpread: number; // 0 à 100 % : dispersion horizontale (X)
+  rgbSplit: number;         // 0 à 100 % : séparation chromatique RGB
+  useDots: boolean;         // Activer le rendu exclusif en petits points
+}
 
 export interface TypographySettings {
   text: string;
@@ -43,10 +52,11 @@ export interface TypographySettings {
   baseAxes: Record<string, number>; // Valeurs manuelles de base pour chaque axe
   textColor: string;      // Couleur hexadécimale du texte (ex: '#FFFFFF')
   dotsColor: string;      // Couleur hexadécimale des points (ex: '#FF3366')
-  effect: TextKineticEffect; // Effet sonore : 'wave' | 'glitch' | 'dots' | 'pulse' | 'hybrid'
+  effect: TextKineticEffect; // Effet sonore : 'wave' | 'glitch' | 'dots' | 'pulse' | 'hybrid' | 'custom'
   effectIntensity: number; // Intensité de l'effet 0 à 100%
   glowIntensity: number;   // Halo néon 0 à 100%
   dotSize: number;         // Taille de la trame de points (défaut: 8px)
+  customEffect?: CustomEffectSettings;
 }
 
 export type AudioSourceType = 'file' | 'mic';
@@ -67,6 +77,7 @@ export interface AudioMetrics {
   mid: number;     // 0 à 1 (énergie moyennes fréquences 250-4000 Hz)
   treble: number;  // 0 à 1 (énergie hautes fréquences 4000-16000 Hz)
   rms: number;     // 0 à 1 (volume global ressenti)
+  beat: number;    // 0 à 1 (impulsion transitoire / kick détecté)
   peakL: number;   // 0 à 1 (vu-mètre gauche)
   peakR: number;   // 0 à 1 (vu-mètre droite)
   timeDomain: Float32Array; // Échantillons temporels pour la forme d'onde
@@ -80,3 +91,14 @@ export interface ProjectData {
   audio: AudioSettings;
   theme: 'dark' | 'light';
 }
+
+export type Language = 'fr' | 'en';
+
+export interface SavedAudioTrackMeta {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  addedAt: number;
+}
+

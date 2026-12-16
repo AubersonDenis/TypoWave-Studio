@@ -5,10 +5,12 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { CharacterKineticState } from '../mapping/kineticMapper';
-import { FontItem, TypographySettings } from '../types';
+import { FontItem, Language, TypographySettings } from '../types';
+import { TRANSLATIONS } from '../i18n/translations';
 import { Maximize2, Minimize2, Grid } from 'lucide-react';
 
 interface CenterPreviewProps {
+  language: Language;
   kineticStates: CharacterKineticState[];
   selectedFont: FontItem;
   settings: TypographySettings;
@@ -18,6 +20,7 @@ interface CenterPreviewProps {
 }
 
 export const CenterPreview: React.FC<CenterPreviewProps> = ({
+  language,
   kineticStates,
   selectedFont,
   settings,
@@ -25,6 +28,7 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
   isAudioActive,
   rmsLevel,
 }) => {
+  const t = TRANSLATIONS[language].preview;
   const [showGrid, setShowGrid] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -108,7 +112,7 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
           {isAudioActive && (
             <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full liquid-glass-subtle text-[11px] font-mono tabular-nums shadow-md text-red-400">
               <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-ping" />
-              <span>EFFET: {(settings.effect || 'dots').toUpperCase()}</span>
+              <span>{t.effectPrefix}: {(settings.effect || 'dots').toUpperCase()}</span>
               <span className="text-red-400/40">•</span>
               <span>RMS: {Math.round(rmsLevel * 100)}%</span>
             </div>
@@ -120,7 +124,7 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
           {/* Grille typographique */}
           <button
             onClick={() => setShowGrid(!showGrid)}
-            title="Afficher/masquer les repères typographiques"
+            title={t.gridTooltip}
             className={`p-2 rounded-xl text-xs transition-all min-w-[36px] min-h-[36px] flex items-center justify-center ${
               showGrid ? 'btn-liquid-primary shadow-xs' : 'text-[#8c6f6f] hover:text-white'
             }`}
@@ -132,7 +136,7 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
           {canFullscreen && (
             <button
               onClick={toggleFullscreen}
-              title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+              title={isFullscreen ? t.fullscreenExit : t.fullscreenEnter}
               className="p-2 rounded-xl text-[#8c6f6f] hover:text-white transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center"
             >
               {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
@@ -177,11 +181,11 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
 
             // Rendu exclusivement en petits points (sans démarcation ni silhouette sous-jacente)
             if (state.dotEffectActive) {
-              const scaledDotGridSize = Math.max(2, Math.round(state.dotGridSize * scaleRatio));
+              const scaledDotGridSize = Math.max(2, Math.round(state.dotGridSize * scaleRatio * 10) / 10);
               return (
                 <span
                   key={idx}
-                  className="inline-block transition-transform duration-75 will-change-transform relative"
+                  className="inline-block will-change-transform relative"
                   style={{
                     fontVariationSettings: state.fontVariationSettings,
                     marginRight: `${state.letterSpacingEm}em`,
@@ -212,7 +216,7 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
             return (
               <span
                 key={idx}
-                className="inline-block transition-transform duration-75 will-change-transform relative"
+                className="inline-block will-change-transform relative"
                 style={{
                   fontVariationSettings: state.fontVariationSettings,
                   marginRight: `${state.letterSpacingEm}em`,
@@ -235,7 +239,7 @@ export const CenterPreview: React.FC<CenterPreviewProps> = ({
         <span className="truncate">{selectedFont.name} • {selectedFont.license} • {selectedFont.author}</span>
         <span className="text-red-400/40 hidden sm:inline">•</span>
         <span className="uppercase text-red-300 hidden sm:inline shrink-0">
-          {settings.effect === 'dots' ? 'LETTRES EN POINTS' : `EFFET: ${settings.effect}`}
+          {settings.effect === 'dots' ? t.dotsEffectLabel : `${t.effectPrefix}: ${settings.effect}`}
         </span>
       </div>
     </div>

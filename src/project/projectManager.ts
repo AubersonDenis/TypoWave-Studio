@@ -72,6 +72,16 @@ export async function loadProjectFromFile(file: File): Promise<ProjectData> {
             effectIntensity: data.typography.effectIntensity !== undefined ? Number(data.typography.effectIntensity) : 70,
             glowIntensity: data.typography.glowIntensity !== undefined ? Number(data.typography.glowIntensity) : 40,
             dotSize: data.typography.dotSize !== undefined ? Number(data.typography.dotSize) : 8,
+            customEffect: data.typography.customEffect
+              ? {
+                  verticalBounce: Number(data.typography.customEffect.verticalBounce) || 70,
+                  scalePulse: Number(data.typography.customEffect.scalePulse) || 45,
+                  rotationAngle: Number(data.typography.customEffect.rotationAngle) || 14,
+                  horizontalSpread: Number(data.typography.customEffect.horizontalSpread) || 30,
+                  rgbSplit: Number(data.typography.customEffect.rgbSplit) || 25,
+                  useDots: Boolean(data.typography.customEffect.useDots),
+                }
+              : undefined,
           },
           audio: {
             sourceType: data.audio?.sourceType || 'file',

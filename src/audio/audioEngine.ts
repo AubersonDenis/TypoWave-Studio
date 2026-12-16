@@ -7,7 +7,7 @@
  * pour éviter la déconnexion du MediaElementAudioSourceNode lors du chargement de fichiers.
  */
 
-import { AudioMetrics, AudioSourceType } from '../types';
+import { AudioMetrics, AudioSourceType, Language } from '../types';
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -36,6 +36,8 @@ export class AudioEngine {
   private smoothedMid = 0;
   private smoothedTreble = 0;
   private smoothedRms = 0;
+  private smoothedBeat = 0;
+  private prevRawBass = 0;
   private smoothedPeakL = 0;
   private smoothedPeakR = 0;
 
@@ -51,12 +53,17 @@ export class AudioEngine {
   public audioDuration = 0;
   public audioCurrentTime = 0;
   public errorMessage: string | null = null;
+  private language: Language = 'fr';
 
   // Événements
   private onStateChangeCallback: (() => void) | null = null;
 
   constructor() {
     // Initialisation paresseuse au premier geste
+  }
+
+  public setLanguage(lang: Language) {
+    this.language = lang;
   }
 
   public setOnStateChange(cb: () => void) {
@@ -101,10 +108,10 @@ export class AudioEngine {
 
     this.applyEqualizerValues();
 
-    // 3. Analyseur FFT
+    // 3. Analyseur FFT (réactif aux attaques musicales, lissage géré finement à 60 FPS)
     this.analyserNode = this.ctx.createAnalyser();
     this.analyserNode.fftSize = 1024;
-    this.analyserNode.smoothingTimeConstant = 0.75;
+    this.analyserNode.smoothingTimeConstant = 0.35;
 
     this.freqData = new Uint8Array(this.analyserNode.frequencyBinCount);
     this.timeData = new Float32Array(this.analyserNode.fftSize);
@@ -118,17 +125,17 @@ export class AudioEngine {
     // Pour les fichiers audio, relier également la sortie aux haut-parleurs
     this.highFilter.connect(this.ctx.destination);
 
-    // 5. Création unique de l'élément Audio persistent
+    // 5. Création unique de l'élément Audio persistent et raccordement au graphe
     this.setupPersistentAudioElement();
 
     return this.ctx;
   }
 
   /**
-   * Configure un élément HTMLAudioElement unique raccordé une fois pour toutes au MediaElementSourceNode
+   * Crée l'élément HTMLAudioElement unique si absent (sans nécessiter AudioContext)
    */
-  private setupPersistentAudioElement() {
-    if (this.audioElement || !this.ctx || !this.gainNode) return;
+  private ensureAudioElement(): HTMLAudioElement {
+    if (this.audioElement) return this.audioElement;
 
     const audio = new Audio();
     audio.loop = true;
@@ -155,20 +162,33 @@ export class AudioEngine {
       this.notifyStateChange();
     };
 
-    audio.onerror = (e) => {
+    audio.onerror = () => {
       console.error("Erreur de l'élément audio:", audio.error);
-      this.errorMessage = "Erreur de lecture du fichier audio (format incompatible ou flux interrompu).";
+      this.errorMessage =
+        this.language === 'en'
+          ? 'Audio playback error (unsupported format or interrupted stream).'
+          : 'Erreur de lecture du fichier audio (format incompatible ou flux interrompu).';
       this.isFilePlaying = false;
       this.notifyStateChange();
     };
 
     this.audioElement = audio;
+    return audio;
+  }
+
+  /**
+   * Raccorde l'élément HTMLAudioElement unique une fois pour toutes au MediaElementSourceNode
+   */
+  private setupPersistentAudioElement() {
+    if (!this.ctx || !this.gainNode) return;
+    const audio = this.ensureAudioElement();
+    if (this.fileSourceNode) return;
 
     try {
       this.fileSourceNode = this.ctx.createMediaElementSource(audio);
       this.fileSourceNode.connect(this.gainNode);
     } catch (err) {
-      console.error("Erreur createMediaElementSource:", err);
+      console.error('Erreur createMediaElementSource:', err);
     }
   }
 
@@ -276,7 +296,10 @@ export class AudioEngine {
     this.stopMicrophone();
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      this.errorMessage = "Le microphone nécessite un environnement sécurisé (HTTPS ou localhost) non disponible ici.";
+      this.errorMessage =
+        this.language === 'en'
+          ? 'Microphone requires a secure context (HTTPS or localhost).'
+          : 'Le microphone nécessite un environnement sécurisé (HTTPS ou localhost) non disponible ici.';
       console.warn(this.errorMessage);
       return false;
     }
@@ -300,11 +323,20 @@ export class AudioEngine {
     } catch (err: unknown) {
       const error = err as Error;
       if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
-        this.errorMessage = "Accès au micro refusé. Veuillez autoriser le micro dans les paramètres du navigateur.";
+        this.errorMessage =
+          this.language === 'en'
+            ? 'Microphone access denied. Please allow microphone permission in browser settings.'
+            : 'Accès au micro refusé. Veuillez autoriser le micro dans les paramètres du navigateur.';
       } else if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
-        this.errorMessage = "Aucun microphone détecté sur votre appareil.";
+        this.errorMessage =
+          this.language === 'en'
+            ? 'No microphone detected on your device.'
+            : 'Aucun microphone détecté sur votre appareil.';
       } else {
-        this.errorMessage = `Erreur micro : ${error.message || 'Impossible d\'activer le microphone'}`;
+        this.errorMessage =
+          this.language === 'en'
+            ? `Microphone error: ${error.message || 'Unable to enable microphone'}`
+            : `Erreur micro : ${error.message || "Impossible d'activer le microphone"}`;
       }
       console.warn(this.errorMessage, err);
       this.isMicActive = false;
@@ -328,15 +360,17 @@ export class AudioEngine {
   }
 
   /**
-   * Charge un fichier audio utilisateur (.mp3, .wav, .m4a, .aac, .ogg)
-   * et le lit de manière fiable sans casser le graphe audio
+   * Charge un Blob/File audio (.mp3, .wav, .m4a, .aac, .ogg)
+   * Sans casser le graphe audio ni déclencher d'AudioContext inutile lors d'une restauration silencieuse
    */
-  public async loadAudioFile(file: File): Promise<boolean> {
-    this.initContext();
+  public async loadAudioBlob(blob: Blob, fileName: string, autoPlay = true): Promise<boolean> {
     this.errorMessage = null;
 
-    if (this.ctx && this.ctx.state === 'suspended') {
-      await this.ctx.resume();
+    if (autoPlay) {
+      this.initContext();
+      if (this.ctx && this.ctx.state === 'suspended') {
+        await this.ctx.resume();
+      }
     }
 
     try {
@@ -344,40 +378,50 @@ export class AudioEngine {
         URL.revokeObjectURL(this.currentObjectUrl);
       }
 
-      this.currentObjectUrl = URL.createObjectURL(file);
-      this.currentFileName = file.name;
+      this.currentObjectUrl = URL.createObjectURL(blob);
+      this.currentFileName = fileName;
 
-      if (!this.audioElement) {
-        this.setupPersistentAudioElement();
-      }
-
-      const audio = this.audioElement!;
+      const audio = this.ensureAudioElement();
       audio.pause();
       // Pour les Blob URLs locales, NE PAS mettre crossorigin="anonymous" (provoque des erreurs CORS dans Chrome)
       audio.removeAttribute('crossorigin');
       audio.src = this.currentObjectUrl;
       audio.load();
 
+      this.isFilePlaying = false;
+      this.audioCurrentTime = 0;
       this.currentSourceType = 'file';
       this.notifyStateChange();
 
-      // Démarrage automatique de la lecture
-      const playPromise = audio.play();
-      if (playPromise !== undefined) {
-        await playPromise.catch((err) => {
-          console.warn("Autoplay restreint par le navigateur, en attente du clic utilisateur:", err);
-          this.isFilePlaying = false;
-          this.notifyStateChange();
-        });
+      if (autoPlay) {
+        const playPromise = audio.play();
+        if (playPromise !== undefined) {
+          await playPromise.catch((err) => {
+            console.warn('Autoplay restreint par le navigateur, en attente du clic utilisateur:', err);
+            this.isFilePlaying = false;
+            this.notifyStateChange();
+          });
+        }
       }
 
       return true;
     } catch (err) {
-      console.error("Erreur de chargement du fichier audio:", err);
-      this.errorMessage = "Impossible de charger ce fichier audio. Essayez un autre fichier MP3 ou WAV.";
+      console.error('Erreur de chargement du fichier audio:', err);
+      this.errorMessage =
+        this.language === 'en'
+          ? 'Unable to load this audio file. Try another MP3 or WAV file.'
+          : 'Impossible de charger ce fichier audio. Essayez un autre fichier MP3 ou WAV.';
       this.notifyStateChange();
       return false;
     }
+  }
+
+  /**
+   * Charge un fichier audio utilisateur (.mp3, .wav, .m4a, .aac, .ogg)
+   * et le lit de manière fiable sans casser le graphe audio
+   */
+  public async loadAudioFile(file: File): Promise<boolean> {
+    return this.loadAudioBlob(file, file.name, true);
   }
 
   /**
@@ -433,7 +477,8 @@ export class AudioEngine {
       URL.revokeObjectURL(this.currentObjectUrl);
     }
     this.currentObjectUrl = URL.createObjectURL(wavBlob);
-    this.currentFileName = "Beat Démo Synthétisé (124 BPM)";
+    this.currentFileName =
+      this.language === 'en' ? 'Synthesized Demo Beat (124 BPM)' : 'Beat Démo Synthétisé (124 BPM)';
 
     if (!this.audioElement) {
       this.setupPersistentAudioElement();
@@ -451,7 +496,7 @@ export class AudioEngine {
     try {
       await audio.play();
     } catch (err) {
-      console.warn("Play automatique bloqué:", err);
+      console.warn('Play automatique bloqué:', err);
     }
 
     return true;
@@ -463,7 +508,7 @@ export class AudioEngine {
   public async playFile(): Promise<void> {
     this.initContext();
     if (!this.audioElement || this.currentSourceType !== 'file') return;
-    
+
     if (this.ctx && this.ctx.state === 'suspended') {
       await this.ctx.resume();
     }
@@ -473,8 +518,11 @@ export class AudioEngine {
       this.isFilePlaying = true;
       this.notifyStateChange();
     } catch (err) {
-      console.warn("Impossible de lancer la lecture:", err);
-      this.errorMessage = "Cliquez sur Lecture pour lancer la piste.";
+      console.warn('Impossible de lancer la lecture:', err);
+      this.errorMessage =
+        this.language === 'en'
+          ? 'Click Play to start the audio track.'
+          : 'Cliquez sur Lecture pour lancer la piste.';
       this.notifyStateChange();
     }
   }
@@ -515,29 +563,22 @@ export class AudioEngine {
    * Calcul continu des métriques sonores (Basses, Médiums, Aigus, RMS, VU-mètres)
    */
   public getMetrics(): AudioMetrics {
-    const emptyMetrics: AudioMetrics = {
-      bass: 0,
-      mid: 0,
-      treble: 0,
-      rms: 0,
-      peakL: 0,
-      peakR: 0,
-      timeDomain: new Float32Array(512),
-    };
-
     if (!this.isEnabled || !this.analyserNode || !this.freqData || !this.timeData) {
-      this.smoothedBass *= 0.85;
-      this.smoothedMid *= 0.85;
-      this.smoothedTreble *= 0.85;
-      this.smoothedRms *= 0.85;
-      this.smoothedPeakL *= 0.85;
-      this.smoothedPeakR *= 0.85;
+      this.smoothedBass *= 0.82;
+      this.smoothedMid *= 0.82;
+      this.smoothedTreble *= 0.82;
+      this.smoothedRms *= 0.82;
+      this.smoothedBeat *= 0.75;
+      this.prevRawBass *= 0.82;
+      this.smoothedPeakL *= 0.82;
+      this.smoothedPeakR *= 0.82;
 
       return {
         bass: this.smoothedBass,
         mid: this.smoothedMid,
         treble: this.smoothedTreble,
         rms: this.smoothedRms,
+        beat: this.smoothedBeat,
         peakL: this.smoothedPeakL,
         peakR: this.smoothedPeakR,
         timeDomain: new Float32Array(512),
@@ -549,56 +590,68 @@ export class AudioEngine {
 
     const binCount = this.analyserNode.frequencyBinCount;
 
-    let bassSum = 0;
-    const bassEnd = Math.min(7, binCount);
-    for (let i = 1; i < bassEnd; i++) {
-      bassSum += this.freqData[i];
-    }
-    const rawBass = bassSum / ((bassEnd - 1) * 255);
+    // Utilitaires de mesure par bande : combinaison moyenne + crête pour suivre les impacts musicaux
+    const measureBand = (startBin: number, endBin: number, boost: number) => {
+      const s = Math.max(0, startBin);
+      const e = Math.min(binCount, endBin);
+      if (e <= s) return 0;
 
-    let midSum = 0;
-    const midEnd = Math.min(95, binCount);
-    for (let i = bassEnd; i < midEnd; i++) {
-      midSum += this.freqData[i];
-    }
-    const rawMid = midSum / ((midEnd - bassEnd) * 255);
+      let sum = 0;
+      let peak = 0;
+      for (let i = s; i < e; i++) {
+        const val = this.freqData![i] / 255;
+        sum += val;
+        if (val > peak) peak = val;
+      }
+      const avg = sum / (e - s);
+      const blended = (avg * 0.58 + peak * 0.42) * boost;
+      // Porte de bruit douce pour rester calme dans le silence
+      if (blended < 0.03) return 0;
+      return Math.min(1, Math.pow(blended, 0.88));
+    };
 
-    let trebleSum = 0;
-    const trebleEnd = Math.min(380, binCount);
-    for (let i = midEnd; i < trebleEnd; i++) {
-      trebleSum += this.freqData[i];
-    }
-    const rawTreble = trebleSum / ((trebleEnd - midEnd) * 255);
+    // Basses : ~43 - 260 Hz (kicks & sub-bass)
+    const rawBass = measureBand(1, 6, 1.15);
+    // Médiums : ~260 - 2500 Hz (voix, synthés, guitares, caisse claire)
+    const rawMid = measureBand(6, 58, 1.45);
+    // Aigus : ~2.5 - 12 kHz (hi-hats, cymbales, brillance)
+    const rawTreble = measureBand(58, 280, 2.15);
 
     let sumSquares = 0;
     for (let i = 0; i < this.timeData.length; i++) {
       sumSquares += this.timeData[i] * this.timeData[i];
     }
-    const rawRms = Math.min(1, Math.sqrt(sumSquares / this.timeData.length) * 3.2);
+    const rmsLinear = Math.sqrt(sumSquares / this.timeData.length);
+    const rawRms = rmsLinear < 0.006 ? 0 : Math.min(1, Math.pow(rmsLinear * 3.4, 0.85));
 
-    const rawPeakL = Math.min(1, rawRms * 0.7 + rawBass * 0.5);
-    const rawPeakR = Math.min(1, rawRms * 0.7 + rawTreble * 0.5);
+    // Détection d'attaque / kick (flux positif rapide sur les basses & RMS)
+    const bassTransient = Math.max(0, rawBass - this.prevRawBass);
+    this.prevRawBass = this.prevRawBass * 0.65 + rawBass * 0.35;
+    const rawBeat = Math.min(1, bassTransient * 3.2 + Math.max(0, rawBass - 0.55) * 0.75);
 
-    const attack = 0.45;
-    const decay = 0.15;
+    const rawPeakL = Math.min(1, rawRms * 0.65 + rawBass * 0.45);
+    const rawPeakR = Math.min(1, rawRms * 0.65 + rawTreble * 0.45);
 
-    const smooth = (current: number, target: number) => {
+    // Enveloppes asymétriques : attaque très réactive (0.68), relâchement fluide et musical (0.18)
+    const smoothEnvelope = (current: number, target: number, attack = 0.68, decay = 0.18) => {
       const alpha = target > current ? attack : decay;
       return current + (target - current) * alpha;
     };
 
-    this.smoothedBass = smooth(this.smoothedBass, rawBass);
-    this.smoothedMid = smooth(this.smoothedMid, rawMid);
-    this.smoothedTreble = smooth(this.smoothedTreble, rawTreble);
-    this.smoothedRms = smooth(this.smoothedRms, rawRms);
-    this.smoothedPeakL = smooth(this.smoothedPeakL, rawPeakL);
-    this.smoothedPeakR = smooth(this.smoothedPeakR, rawPeakR);
+    this.smoothedBass = smoothEnvelope(this.smoothedBass, rawBass, 0.72, 0.2);
+    this.smoothedMid = smoothEnvelope(this.smoothedMid, rawMid, 0.65, 0.18);
+    this.smoothedTreble = smoothEnvelope(this.smoothedTreble, rawTreble, 0.75, 0.22);
+    this.smoothedRms = smoothEnvelope(this.smoothedRms, rawRms, 0.65, 0.16);
+    this.smoothedBeat = smoothEnvelope(this.smoothedBeat, rawBeat, 0.9, 0.16);
+    this.smoothedPeakL = smoothEnvelope(this.smoothedPeakL, rawPeakL, 0.7, 0.2);
+    this.smoothedPeakR = smoothEnvelope(this.smoothedPeakR, rawPeakR, 0.7, 0.2);
 
     return {
       bass: Math.min(1, Math.max(0, this.smoothedBass)),
       mid: Math.min(1, Math.max(0, this.smoothedMid)),
       treble: Math.min(1, Math.max(0, this.smoothedTreble)),
       rms: Math.min(1, Math.max(0, this.smoothedRms)),
+      beat: Math.min(1, Math.max(0, this.smoothedBeat)),
       peakL: Math.min(1, Math.max(0, this.smoothedPeakL)),
       peakR: Math.min(1, Math.max(0, this.smoothedPeakR)),
       timeDomain: this.timeData,

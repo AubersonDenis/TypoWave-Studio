@@ -12,9 +12,12 @@
 
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { Language } from '../types';
+import { TRANSLATIONS } from '../i18n/translations';
 import { X, Pipette, Check, Sparkles } from 'lucide-react';
 
 interface ColorPickerModalProps {
+  language: Language;
   isOpen: boolean;
   onClose: () => void;
   currentColor: string;
@@ -102,6 +105,7 @@ const PALETTE_PRESETS = [
 ];
 
 export const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
+  language,
   isOpen,
   onClose,
   currentColor,
@@ -115,6 +119,7 @@ export const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
   const [val, setVal] = useState(1); // 0 à 1 (Luminosité)
   const [hexInput, setHexInput] = useState(currentColor);
   const [isDraggingWheel, setIsDraggingWheel] = useState(false);
+  const t = TRANSLATIONS[language].colorPicker;
 
   // Initialisation des coordonnées HSV depuis la couleur passée en prop
   useEffect(() => {
@@ -311,8 +316,8 @@ export const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
               <Pipette className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-bold text-sm sm:text-base text-white truncate">{title || "Roue Chromatique Typo"}</h2>
-              <p className="text-[11px] text-[#8c6f6f] truncate">{subtitle || "Sélection de couleur précise & code hexadécimal"}</p>
+              <h2 className="font-bold text-sm sm:text-base text-white truncate">{title || t.defaultTitle}</h2>
+              <p className="text-[11px] text-[#8c6f6f] truncate">{subtitle || t.defaultSubtitle}</p>
             </div>
           </div>
           <button
@@ -341,7 +346,7 @@ export const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
             {/* Slider de Luminosité */}
             <div className="w-full space-y-1">
               <div className="flex justify-between text-[11px] text-[#a88d8d]">
-                <span>Luminosité</span>
+                <span>{t.brightness}</span>
                 <span className="font-mono text-white">{Math.round(val * 100)}%</span>
               </div>
               <input
@@ -370,7 +375,7 @@ export const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
 
               <div className="flex-1 space-y-1">
                 <label className="text-[10px] font-bold text-[#8c6f6f] uppercase tracking-wider block">
-                  Code Hexadécimal
+                  {t.hexCode}
                 </label>
                 <div className="flex items-center gap-1.5">
                   <span className="text-red-400 font-mono font-bold text-sm">#</span>
@@ -407,7 +412,7 @@ export const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
           <div className="space-y-1.5">
             <label className="text-[10px] font-bold text-[#8c6f6f] uppercase tracking-wider flex items-center gap-1">
               <Sparkles className="w-3 h-3 text-red-400" />
-              Nuances Recommandées
+              {t.recommendedSwatches}
             </label>
             <div className="grid grid-cols-6 gap-2">
               {PALETTE_PRESETS.map((preset) => (
@@ -438,7 +443,7 @@ export const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
             onClick={onClose}
             className="btn-liquid-primary px-5 py-2 font-bold text-xs rounded-xl min-h-[38px]"
           >
-            Appliquer cette couleur
+            {t.applyColor}
           </button>
         </div>
 

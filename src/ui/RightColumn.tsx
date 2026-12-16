@@ -1,10 +1,11 @@
 /**
- * Colonne droite : Variables et Environnement Audio
+ * Colonne droite : Variables, Environnement Audio et Musiques sauvegardées
  * Direction artistique : Fond #0F0404, Verre Liquide (Liquid Glass) et boutons rubis/grenat
  */
 
 import React, { useRef, useEffect, useState } from 'react';
-import { AudioMetrics, AudioSettings, AudioSourceType, FontItem, TypographySettings } from '../types';
+import { AudioMetrics, AudioSettings, AudioSourceType, FontItem, Language, SavedAudioTrackMeta, TypographySettings } from '../types';
+import { TRANSLATIONS } from '../i18n/translations';
 import { 
   Sliders, 
   Mic, 
@@ -17,10 +18,13 @@ import {
   AlertTriangle,
   Radio,
   SlidersHorizontal,
-  X
+  X,
+  ListMusic,
+  Trash2
 } from 'lucide-react';
 
 interface RightColumnProps {
+  language: Language;
   currentFont: FontItem;
   settings: TypographySettings;
   onUpdateBaseAxis: (tag: string, val: number) => void;
@@ -30,6 +34,10 @@ interface RightColumnProps {
   onSwitchAudioSource: (source: AudioSourceType) => void;
   audioMetrics: AudioMetrics;
   audioErrorMessage: string | null;
+  savedTracks: SavedAudioTrackMeta[];
+  activeSavedTrackId: string | null;
+  onSelectSavedTrack: (id: string) => void;
+  onDeleteSavedTrack: (id: string) => void;
   onOpenExportModal: () => void;
   onSaveProject: () => void;
   onLoadProject: (file: File) => void;
@@ -37,6 +45,7 @@ interface RightColumnProps {
 }
 
 export const RightColumn: React.FC<RightColumnProps> = ({
+  language,
   currentFont,
   settings,
   onUpdateBaseAxis,
@@ -46,6 +55,10 @@ export const RightColumn: React.FC<RightColumnProps> = ({
   onSwitchAudioSource,
   audioMetrics,
   audioErrorMessage,
+  savedTracks,
+  activeSavedTrackId,
+  onSelectSavedTrack,
+  onDeleteSavedTrack,
   onOpenExportModal,
   onSaveProject,
   onLoadProject,
@@ -54,6 +67,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
   const waveformCanvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputProjectRef = useRef<HTMLInputElement>(null);
   const [showDetailedEq, setShowDetailedEq] = useState(false);
+  const t = TRANSLATIONS[language].right;
 
   // Rendu de la forme d'onde liquide lumineuse haute définition
   useEffect(() => {
@@ -66,24 +80,20 @@ export const RightColumn: React.FC<RightColumnProps> = ({
     const height = canvas.height;
     ctx.clearRect(0, 0, width, height);
 
-    // 1. Fond verre liquide sombre avec halo radial grenat
     const bgGrad = ctx.createRadialGradient(width / 2, height / 2, 20, width / 2, height / 2, width / 1.5);
     bgGrad.addColorStop(0, 'rgba(45, 12, 12, 0.85)');
     bgGrad.addColorStop(1, 'rgba(12, 3, 3, 0.98)');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // 2. Grille typographique & repères d'oscilloscope subtils
     ctx.strokeStyle = 'rgba(255, 100, 100, 0.08)';
     ctx.lineWidth = 1;
-    // Lignes verticales
     for (let x = 40; x < width; x += 60) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, height);
       ctx.stroke();
     }
-    // Ligne centrale repère
     ctx.strokeStyle = 'rgba(239, 68, 68, 0.25)';
     ctx.beginPath();
     ctx.moveTo(0, height / 2);
@@ -100,14 +110,12 @@ export const RightColumn: React.FC<RightColumnProps> = ({
 
       for (let i = 0; i < width; i++) {
         const bufIndex = Math.min(buffer.length - 1, i * step);
-        const v = buffer[bufIndex]; // -1.0 à 1.0
-        // Amplification dynamique fluide
+        const v = buffer[bufIndex];
         const amp = (height / 2.4) * (0.8 + audioMetrics.rms * 0.6);
         const y = centerY - (v * amp);
         points.push({ x: i, y });
       }
 
-      // 3. Remplissage dégradé sous l'onde (Verre liquide rubis)
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(0, centerY);
@@ -125,7 +133,6 @@ export const RightColumn: React.FC<RightColumnProps> = ({
       ctx.fill();
       ctx.restore();
 
-      // 4. Réflection symétrique inférieure (effet miroir liquide)
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(0, centerY);
@@ -143,7 +150,6 @@ export const RightColumn: React.FC<RightColumnProps> = ({
       ctx.fill();
       ctx.restore();
 
-      // 5. Halo lumineux rouge néon
       ctx.save();
       ctx.shadowColor = 'rgba(239, 68, 68, 0.8)';
       ctx.shadowBlur = 12;
@@ -157,7 +163,6 @@ export const RightColumn: React.FC<RightColumnProps> = ({
       ctx.stroke();
       ctx.restore();
 
-      // 6. Crête centrale brillante
       ctx.lineWidth = 1.4;
       ctx.strokeStyle = '#ffffff';
       ctx.beginPath();
@@ -166,9 +171,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
         else ctx.lineTo(points[i].x, points[i].y);
       }
       ctx.stroke();
-
     } else {
-      // Onde de veille liquide sinusoïdale fluide
       const time = performance.now() / 800;
       const centerY = height / 2;
 
@@ -192,16 +195,16 @@ export const RightColumn: React.FC<RightColumnProps> = ({
   const getAxisEnergyBadge = (tag: string) => {
     switch (tag) {
       case 'wght':
-        return { label: 'Graves (Bass)', color: 'text-amber-400 bg-amber-950/40 border-amber-500/30' };
+        return { label: t.badges.bass, color: 'text-amber-400 bg-amber-950/40 border-amber-500/30' };
       case 'wdth':
-        return { label: 'Médiums', color: 'text-rose-400 bg-rose-950/40 border-rose-500/30' };
+        return { label: t.badges.mid, color: 'text-rose-400 bg-rose-950/40 border-rose-500/30' };
       case 'slnt':
       case 'ital':
-        return { label: 'Aigus (Treble)', color: 'text-purple-400 bg-purple-950/40 border-purple-500/30' };
+        return { label: t.badges.treble, color: 'text-purple-400 bg-purple-950/40 border-purple-500/30' };
       case 'opsz':
-        return { label: 'Médiums + RMS', color: 'text-cyan-400 bg-cyan-950/40 border-cyan-500/30' };
+        return { label: t.badges.midRms, color: 'text-cyan-400 bg-cyan-950/40 border-cyan-500/30' };
       default:
-        return { label: 'Mix Énergie', color: 'text-red-400 bg-red-950/40 border-red-500/30' };
+        return { label: t.badges.mix, color: 'text-red-400 bg-red-950/40 border-red-500/30' };
     }
   };
 
@@ -218,11 +221,11 @@ export const RightColumn: React.FC<RightColumnProps> = ({
         <div className="px-4 py-2.5 md:py-3 border-b border-[rgba(255,100,100,0.12)] flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2">
             <Sliders className="w-4 h-4 text-red-400" />
-            <span className="text-xs font-bold tracking-wide text-white uppercase">Axes & Environnement Audio</span>
+            <span className="text-xs font-bold tracking-wide text-white uppercase">{t.drawerTitle}</span>
           </div>
           <button
             onClick={onClose}
-            title="Fermer le menu audio et axes"
+            title={t.closeTitle}
             className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl btn-liquid-secondary text-[#c9adad] hover:text-white"
           >
             <X className="w-4 h-4" />
@@ -236,10 +239,10 @@ export const RightColumn: React.FC<RightColumnProps> = ({
           <div className="flex items-center justify-between">
             <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider flex items-center gap-1.5">
               <Sliders className="w-3.5 h-3.5 text-red-400" />
-              Variable Axes ({currentFont.axes.length})
+              {t.variableAxes} ({currentFont.axes.length})
             </label>
             <span className="text-[10px] text-[#8c6f6f] font-mono">
-              Réactif en direct
+              {t.liveReactive}
             </span>
           </div>
 
@@ -298,10 +301,9 @@ export const RightColumn: React.FC<RightColumnProps> = ({
           <div className="flex items-center justify-between">
             <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider flex items-center gap-1.5">
               <Radio className="w-3.5 h-3.5 text-red-400" />
-              Environnement Sonore
+              {t.soundEnvironment}
             </label>
 
-            {/* Interrupteur ON/OFF global */}
             <button
               onClick={onToggleAudioEnabled}
               className={`px-2.5 py-1 text-[11px] font-bold rounded-xl transition-all ${
@@ -314,12 +316,11 @@ export const RightColumn: React.FC<RightColumnProps> = ({
             </button>
           </div>
 
-          {/* Message d'erreur didactique si micro ou audio échoue */}
           {audioErrorMessage && (
             <div className="p-2.5 rounded-xl bg-red-950/70 border border-red-500/40 text-red-200 text-xs flex items-start gap-2 shadow-lg">
               <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-400" />
               <div>
-                <p className="font-semibold text-white">Information :</p>
+                <p className="font-semibold text-white">{t.infoLabel}</p>
                 <p className="text-[11px] leading-tight text-red-200/90">{audioErrorMessage}</p>
               </div>
             </div>
@@ -327,7 +328,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
 
           {/* Interrupteur de source : Musique vs Microphone */}
           <div className="space-y-1">
-            <span className="text-[11px] text-[#a88d8d]">Source active</span>
+            <span className="text-[11px] text-[#a88d8d]">{t.activeSource}</span>
             <div className="grid grid-cols-2 gap-1.5 p-1 bg-black/20 rounded-xl border border-red-500/20">
               <button
                 onClick={() => onSwitchAudioSource('file')}
@@ -338,7 +339,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
                 }`}
               >
                 <Music className="w-3.5 h-3.5" />
-                <span>Musique</span>
+                <span>{t.music}</span>
               </button>
               <button
                 onClick={() => onSwitchAudioSource('mic')}
@@ -349,17 +350,59 @@ export const RightColumn: React.FC<RightColumnProps> = ({
                 }`}
               >
                 <Mic className="w-3.5 h-3.5" />
-                <span>Microphone</span>
+                <span>{t.microphone}</span>
               </button>
             </div>
           </div>
+
+          {/* Liste des musiques sauvegardées localement */}
+          {audioSettings.sourceType === 'file' && savedTracks.length > 0 && (
+            <div className="space-y-1.5 p-2.5 rounded-xl liquid-glass-subtle border border-red-500/15">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-white flex items-center gap-1.5">
+                  <ListMusic className="w-3.5 h-3.5 text-red-400" />
+                  {t.savedMusicHeading}
+                </span>
+                <span className="font-mono text-[10px] text-red-300">{savedTracks.length}</span>
+              </div>
+              <div className="max-h-28 overflow-y-auto space-y-1 pr-0.5">
+                {savedTracks.map((track) => {
+                  const isActive = activeSavedTrackId === track.id;
+                  return (
+                    <div
+                      key={track.id}
+                      className={`flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] transition-all ${
+                        isActive
+                          ? 'bg-red-950/70 border-red-500/50 text-white'
+                          : 'bg-black/25 border-white/5 text-[#d9c4c4] hover:border-red-500/30'
+                      }`}
+                    >
+                      <button
+                        onClick={() => onSelectSavedTrack(track.id)}
+                        className="flex-1 min-w-0 text-left truncate font-medium"
+                      >
+                        {track.name}
+                      </button>
+                      <button
+                        onClick={() => onDeleteSavedTrack(track.id)}
+                        title={t.deleteTrackTooltip}
+                        className="p-1 rounded text-[#8c6f6f] hover:text-red-400 shrink-0"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Slider Volume */}
           <div className="space-y-1">
             <div className="flex justify-between text-xs text-[#c9adad]">
               <span className="flex items-center gap-1">
                 <Volume2 className="w-3.5 h-3.5 text-red-400" />
-                Volume (Gain d'entrée)
+                {t.volumeLabel}
               </span>
               <span className="font-mono text-white">{audioSettings.volume}%</span>
             </div>
@@ -377,20 +420,20 @@ export const RightColumn: React.FC<RightColumnProps> = ({
           {/* Slider Equalizer */}
           <div className="space-y-1.5 p-2.5 rounded-xl liquid-glass-subtle border border-red-500/15">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-white">Égaliseur (EQ)</span>
+              <span className="font-semibold text-white">{t.equalizerTitle}</span>
               <button
                 onClick={() => setShowDetailedEq(!showDetailedEq)}
                 className="text-[10px] text-red-400 hover:text-red-300 flex items-center gap-0.5"
               >
                 <SlidersHorizontal className="w-2.5 h-2.5" />
-                <span>{showDetailedEq ? 'Simple' : '3 bandes'}</span>
+                <span>{showDetailedEq ? t.simpleMode : t.threeBandMode}</span>
               </button>
             </div>
 
             {!showDetailedEq ? (
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] text-[#8c6f6f]">
-                  <span>Balance Spectrale</span>
+                  <span>{t.spectralBalance}</span>
                   <span className="font-mono text-red-300">
                     {audioSettings.equalizer.bass > 0 ? `+${audioSettings.equalizer.bass} dB` : `${audioSettings.equalizer.bass} dB`}
                   </span>
@@ -410,16 +453,16 @@ export const RightColumn: React.FC<RightColumnProps> = ({
                   className="w-full cursor-pointer h-1.5 rounded-lg appearance-none"
                 />
                 <div className="flex justify-between text-[9px] text-[#8c6f6f]">
-                  <span>Plus d'aigus</span>
-                  <span>Neutre</span>
-                  <span>Plus de graves</span>
+                  <span>{t.moreTreble}</span>
+                  <span>{t.neutral}</span>
+                  <span>{t.moreBass}</span>
                 </div>
               </div>
             ) : (
               <div className="space-y-2 pt-1 text-xs">
                 <div>
                   <div className="flex justify-between text-[10px] text-[#8c6f6f]">
-                    <span>Graves (250Hz)</span>
+                    <span>{t.bassFreq}</span>
                     <span className="font-mono text-white">{audioSettings.equalizer.bass}dB</span>
                   </div>
                   <input
@@ -438,7 +481,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
                 </div>
                 <div>
                   <div className="flex justify-between text-[10px] text-[#8c6f6f]">
-                    <span>Médiums (1kHz)</span>
+                    <span>{t.midFreq}</span>
                     <span className="font-mono text-white">{audioSettings.equalizer.mid}dB</span>
                   </div>
                   <input
@@ -457,7 +500,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
                 </div>
                 <div>
                   <div className="flex justify-between text-[10px] text-[#8c6f6f]">
-                    <span>Aigus (4kHz)</span>
+                    <span>{t.trebleFreq}</span>
                     <span className="font-mono text-white">{audioSettings.equalizer.treble}dB</span>
                   </div>
                   <input
@@ -484,7 +527,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
           <div className="flex items-center justify-between">
             <label className="text-[11px] font-bold text-[#e8c8c8] uppercase tracking-wider flex items-center gap-1.5">
               <Activity className="w-3.5 h-3.5 text-red-400" />
-              Onde Sonore (Temps Réel)
+              {t.realtimeWave}
             </label>
             <div className="flex items-center gap-1.5 text-[10px] font-mono px-2 py-0.5 rounded-full bg-red-950/60 text-red-300 border border-red-500/30">
               <span className={`w-1.5 h-1.5 rounded-full ${audioMetrics.rms > 0.05 ? 'bg-red-400 animate-ping' : 'bg-red-700'}`} />
@@ -493,7 +536,6 @@ export const RightColumn: React.FC<RightColumnProps> = ({
           </div>
 
           <div className="p-2.5 rounded-2xl bg-black/30 border border-red-500/25 text-white shadow-inner relative overflow-hidden group">
-            {/* Visualisation Waveform Canvas Haute Définition */}
             <div className="h-28 w-full rounded-xl overflow-hidden border border-red-500/30 relative shadow-[0_0_20px_rgba(239,68,68,0.15)]">
               <canvas
                 ref={waveformCanvasRef}
@@ -501,10 +543,9 @@ export const RightColumn: React.FC<RightColumnProps> = ({
                 height={160}
                 className="w-full h-full block"
               />
-              {/* Badges d'ambiance en surimpression discrète */}
               <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[9px] font-mono text-red-400/60 pointer-events-none">
                 <span>FFT 1024 • 60 FPS</span>
-                <span>OSCILLOSCOPE RUBIS</span>
+                <span>{t.oscilloscopeBadge}</span>
               </div>
             </div>
           </div>
@@ -517,7 +558,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
             className="w-full py-2.5 px-4 rounded-xl btn-liquid-primary font-bold text-xs flex items-center justify-center gap-2 shadow-lg"
           >
             <Download className="w-4 h-4" />
-            <span>Exporter (SVG, PNG, Vidéo)</span>
+            <span>{t.exportBtn}</span>
           </button>
 
           <div className="grid grid-cols-2 gap-2">
@@ -526,7 +567,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
               className="py-2 px-3 rounded-xl btn-liquid-secondary text-xs font-semibold flex items-center justify-center gap-1.5"
             >
               <Save className="w-3.5 h-3.5 text-red-400" />
-              <span>Save Projet</span>
+              <span>{t.saveProjectBtn}</span>
             </button>
 
             <button
@@ -534,7 +575,7 @@ export const RightColumn: React.FC<RightColumnProps> = ({
               className="py-2 px-3 rounded-xl btn-liquid-secondary text-xs font-semibold flex items-center justify-center gap-1.5"
             >
               <FolderOpen className="w-3.5 h-3.5 text-rose-400" />
-              <span>Charger</span>
+              <span>{t.loadBtn}</span>
             </button>
             <input
               ref={fileInputProjectRef}

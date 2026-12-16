@@ -6,11 +6,13 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FontItem } from '../types';
+import { FontItem, Language } from '../types';
+import { TRANSLATIONS } from '../i18n/translations';
 import { preloadFontList } from '../fonts/fontLoader';
 import { Search, X, Check, Upload, Type } from 'lucide-react';
 
 interface FontPickerModalProps {
+  language: Language;
   isOpen: boolean;
   onClose: () => void;
   fonts: FontItem[];
@@ -19,16 +21,8 @@ interface FontPickerModalProps {
   onImportCustomFont: (file: File) => void;
 }
 
-const CATEGORIES = [
-  { id: 'all', label: 'Toutes' },
-  { id: 'sans-serif', label: 'Sans' },
-  { id: 'serif', label: 'Serif' },
-  { id: 'display', label: 'Display' },
-  { id: 'monospace', label: 'Mono' },
-  { id: 'handwriting', label: 'Script' },
-];
-
 export const FontPickerModal: React.FC<FontPickerModalProps> = ({
+  language,
   isOpen,
   onClose,
   fonts,
@@ -40,6 +34,16 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const t = TRANSLATIONS[language].fontPicker;
+
+  const categories = [
+    { id: 'all', label: t.categories.all },
+    { id: 'sans-serif', label: t.categories.sans },
+    { id: 'serif', label: t.categories.serif },
+    { id: 'display', label: t.categories.display },
+    { id: 'monospace', label: t.categories.mono },
+    { id: 'handwriting', label: t.categories.script },
+  ];
 
   // Précharger toutes les polices dès l'ouverture pour afficher chaque typo avec sa font réelle
   useEffect(() => {
@@ -91,7 +95,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Sélectionner une police variable"
+      aria-label={t.dialogLabel}
     >
       <div
         className="w-full max-w-2xl max-h-[82vh] flex flex-col rounded-3xl bg-[#140505]/95 backdrop-blur-2xl border border-red-500/35 shadow-[0_24px_80px_rgba(0,0,0,0.92)] overflow-hidden"
@@ -105,10 +109,10 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="font-bold text-base text-white truncate">
-                Choisir une Police Variable
+                {t.title}
               </h2>
               <p className="text-xs text-[#a88d8d] truncate">
-                {fonts.length} polices libres · Aperçu direct dans chaque typographie
+                {fonts.length} {t.subtitle}
               </p>
             </div>
           </div>
@@ -116,11 +120,11 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => fileInputRef.current?.click()}
-              title="Importer un fichier de police variable (.ttf, .woff2, .otf)"
+              title={t.importFontTooltip}
               className="btn-liquid-secondary px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
             >
               <Upload className="w-3.5 h-3.5 text-red-400" />
-              <span className="hidden sm:inline">Importer .ttf/.woff2</span>
+              <span className="hidden sm:inline">{t.importFont}</span>
             </button>
             <input
               ref={fileInputRef}
@@ -132,7 +136,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
 
             <button
               onClick={onClose}
-              title="Fermer (Échap)"
+              title={t.closeTitle}
               className="p-2 rounded-xl btn-liquid-secondary text-[#c9adad] hover:text-white"
             >
               <X className="w-4 h-4" />
@@ -149,13 +153,13 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Rechercher par nom, auteur ou axe (ex: wght, wdth, slnt)..."
+              placeholder={t.searchPlaceholder}
               className="w-full pl-10 pr-9 py-2.5 text-sm bg-black/45 border border-red-500/25 rounded-xl text-white placeholder:text-[#8c6f6f] focus:outline-none focus:ring-1 focus:ring-red-500/70"
             />
             {searchTerm && (
               <button
                 onClick={() => setSearchTerm('')}
-                title="Effacer la recherche"
+                title={t.clearSearch}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-[#8c6f6f] hover:text-white"
               >
                 <X className="w-3.5 h-3.5" />
@@ -164,7 +168,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {CATEGORIES.map((cat) => {
+            {categories.map((cat) => {
               const count =
                 cat.id === 'all'
                   ? fonts.length
@@ -194,7 +198,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           {filteredFonts.length === 0 ? (
             <div className="py-12 text-center space-y-2">
-              <p className="text-sm text-[#c9adad]">Aucune police ne correspond à « {searchTerm} ».</p>
+              <p className="text-sm text-[#c9adad]">{t.noMatch} « {searchTerm} ».</p>
               <button
                 onClick={() => {
                   setSearchTerm('');
@@ -202,7 +206,7 @@ export const FontPickerModal: React.FC<FontPickerModalProps> = ({
                 }}
                 className="text-xs text-red-400 hover:text-red-300 underline"
               >
-                Réinitialiser les filtres
+                {t.resetFilters}
               </button>
             </div>
           ) : (

@@ -10,6 +10,14 @@
 import { CharacterKineticState } from '../mapping/kineticMapper';
 import { FontItem, TypographySettings } from '../types';
 
+export type VideoExportFormat = 'mp4' | 'webm';
+export type VideoBackgroundMode = 'studio' | 'transparent' | 'chroma-green' | 'black';
+
+export interface VideoExportOptions {
+  format: VideoExportFormat;
+  backgroundMode: VideoBackgroundMode;
+}
+
 /**
  * Génère un fichier SVG vectoriel avec chaque glyphe stylisé
  */
@@ -17,7 +25,8 @@ export function generateSvgExport(
   states: CharacterKineticState[],
   font: FontItem,
   settings: TypographySettings,
-  isDarkMode = false
+  isDarkMode = false,
+  transparentBackground = false
 ): string {
   // Calcul dimensions approximatives pour le viewBox
   const fontSize = settings.fontSize;
@@ -45,7 +54,10 @@ export function generateSvgExport(
   const startX = settings.alignment === 'center' ? approxWidth / 2 : settings.alignment === 'right' ? approxWidth - 80 : 80;
   const startY = approxHeight / 2 + fontSize * 0.35;
 
-  const isDotEffect = settings.effect === 'dots' || settings.effect === 'hybrid';
+  const isDotEffect =
+    settings.effect === 'dots' ||
+    settings.effect === 'hybrid' ||
+    (settings.effect === 'custom' && Boolean(settings.customEffect?.useDots));
   const dotSpacing = settings.dotSize || 8;
   const dotRadius = (dotSpacing * 0.35).toFixed(1);
 
@@ -71,13 +83,13 @@ export function generateSvgExport(
       }
     </style>
   </defs>
-  <rect width="100%" height="100%" fill="${bgColor}" />
+  ${transparentBackground ? '' : `<rect width="100%" height="100%" fill="${bgColor}" />`}
   <text x="${startX}" y="${startY}" class="kinetic-text">
     ${tspans}
   </text>
-  <text x="30" y="${approxHeight - 25}" class="meta-credit">
+  ${transparentBackground ? '' : `<text x="30" y="${approxHeight - 25}" class="meta-credit">
     TypoWave Studio — Police : ${font.name} (${font.license}) par ${font.author}
-  </text>
+  </text>`}
 </svg>`;
 }
 
@@ -154,23 +166,43 @@ export function isVideoRecordingSupported(): boolean {
   return typeof HTMLCanvasElement.prototype.captureStream === 'function';
 }
 
+export function isMp4RecordingSupported(): boolean {
+  if (!isVideoRecordingSupported()) return false;
+  return [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1',
+    'video/mp4',
+  ].some((type) => MediaRecorder.isTypeSupported(type));
+}
+
 /**
- * Enregistrement de l'animation en vidéo WebM / MP4 via MediaRecorder
+ * Enregistrement de l'animation en vidéo MP4 / WebM via MediaRecorder
  */
 export async function recordAnimationVideo(
-  renderFrameToCanvas: (canvas: HTMLCanvasElement, timestamp: number) => void,
+  renderFrameToCanvas: (
+    canvas: HTMLCanvasElement,
+    timestamp: number,
+    backgroundMode: VideoBackgroundMode
+  ) => void,
   durationSeconds = 6,
   includeAudio = false,
   audioDestination?: MediaStreamAudioDestinationNode | null,
-  onProgress?: (progress0to1: number) => void
+  onProgress?: (progress0to1: number) => void,
+  options?: Partial<VideoExportOptions>
 ): Promise<Blob> {
   if (!isVideoRecordingSupported()) {
     throw new Error("L'enregistrement vidéo n'est pas supporté sur ce navigateur mobile. Utilisez l'export PNG ou SVG.");
   }
 
+  const format: VideoExportFormat = options?.format ?? 'mp4';
+  const backgroundMode: VideoBackgroundMode = options?.backgroundMode ?? 'studio';
+
   const canvas = document.createElement('canvas');
   canvas.width = 1280;
   canvas.height = 720;
+
+  // Dessiner la première frame avant de démarrer l'enregistrement pour éviter une image vide/figée
+  renderFrameToCanvas(canvas, 0, backgroundMode);
 
   // Création du flux canvas 60 fps
   const canvasStream = canvas.captureStream(60);
@@ -182,60 +214,74 @@ export async function recordAnimationVideo(
     combinedStream = new MediaStream([canvasStream.getVideoTracks()[0], audioTrack]);
   }
 
-  // Choix du format supporté
-  const candidateTypes = [
+  // Choix du codec selon le format explicitement sélectionné par l'utilisateur
+  const mp4Candidates = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
     'video/mp4;codecs=avc1',
     'video/mp4',
+  ];
+  const webmCandidates = [
     'video/webm;codecs=vp9',
     'video/webm;codecs=vp8',
     'video/webm',
   ];
+  const candidateTypes =
+    format === 'webm'
+      ? [...webmCandidates, ...mp4Candidates]
+      : [...mp4Candidates, ...webmCandidates];
+
   const mimeType = candidateTypes.find((type) => MediaRecorder.isTypeSupported(type)) || '';
 
   const recorderOptions: MediaRecorderOptions = mimeType
-    ? { mimeType, videoBitsPerSecond: 6000000 }
-    : { videoBitsPerSecond: 6000000 };
+    ? { mimeType, videoBitsPerSecond: 8000000 }
+    : { videoBitsPerSecond: 8000000 };
 
   const recorder = new MediaRecorder(combinedStream, recorderOptions);
+  const resolvedMimeType = recorder.mimeType || mimeType || (format === 'mp4' ? 'video/mp4' : 'video/webm');
 
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => {
-    if (e.data.size > 0) {
+    if (e.data && e.data.size > 0) {
       chunks.push(e.data);
     }
   };
 
   return new Promise((resolve, reject) => {
     const startTime = performance.now();
+    let animationFrameId = 0;
+    let finished = false;
     recorder.start(100);
 
-    let animationFrameId: number;
-
     const renderLoop = (now: number) => {
-      const elapsed = (now - startTime) / 1000;
+      if (finished) return;
+      const elapsed = Math.max(0, (now - startTime) / 1000);
       const progress = Math.min(1, elapsed / durationSeconds);
 
       if (onProgress) {
         onProgress(progress);
       }
 
-      renderFrameToCanvas(canvas, elapsed);
+      renderFrameToCanvas(canvas, elapsed, backgroundMode);
 
       if (elapsed < durationSeconds) {
         animationFrameId = requestAnimationFrame(renderLoop);
       } else {
+        finished = true;
         cancelAnimationFrame(animationFrameId);
         recorder.onstop = () => {
-          const finalBlob = new Blob(chunks, { type: mimeType });
+          const finalBlob = new Blob(chunks, { type: resolvedMimeType });
           resolve(finalBlob);
         };
-        recorder.stop();
+        if (recorder.state !== 'inactive') {
+          recorder.stop();
+        }
       }
     };
 
     animationFrameId = requestAnimationFrame(renderLoop);
 
     recorder.onerror = (err) => {
+      finished = true;
       cancelAnimationFrame(animationFrameId);
       reject(err);
     };

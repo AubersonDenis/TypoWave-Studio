@@ -6,8 +6,18 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { CharacterKineticState } from '../mapping/kineticMapper';
-import { FontItem, TypographySettings } from '../types';
-import { generateSvgExport, exportAsPng, triggerDownload, recordAnimationVideo, isVideoRecordingSupported } from '../export/exportManager';
+import { FontItem, Language, TypographySettings } from '../types';
+import { TRANSLATIONS } from '../i18n/translations';
+import {
+  generateSvgExport,
+  exportAsPng,
+  triggerDownload,
+  recordAnimationVideo,
+  isVideoRecordingSupported,
+  isMp4RecordingSupported,
+  VideoExportFormat,
+  VideoBackgroundMode,
+} from '../export/exportManager';
 import { 
   X, 
   FileCode, 
@@ -22,17 +32,23 @@ import {
 } from 'lucide-react';
 
 interface ExportModalProps {
+  language: Language;
   isOpen: boolean;
   onClose: () => void;
   initialTab?: 'still' | 'video' | 'json';
   kineticStates: CharacterKineticState[];
   selectedFont: FontItem;
   settings: TypographySettings;
-  renderFrameToCanvas: (canvas: HTMLCanvasElement, timestamp: number) => void;
+  renderFrameToCanvas: (
+    canvas: HTMLCanvasElement,
+    timestamp: number,
+    backgroundMode: VideoBackgroundMode
+  ) => void;
   audioDestination?: MediaStreamAudioDestinationNode | null;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
+  language,
   isOpen,
   onClose,
   initialTab = 'still',
@@ -46,10 +62,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [isRecording, setIsRecording] = useState(false);
   const [recordProgress, setRecordProgress] = useState(0);
   const [videoDuration, setVideoDuration] = useState<number>(6);
+  const [videoFormat, setVideoFormat] = useState<VideoExportFormat>('mp4');
+  const [videoBackgroundMode, setVideoBackgroundMode] = useState<VideoBackgroundMode>('studio');
+  const [transparentStill, setTransparentStill] = useState(false);
   const [includeAudioInVideo, setIncludeAudioInVideo] = useState(true);
   const [exportSuccessMessage, setExportSuccessMessage] = useState<string | null>(null);
   const [exportErrorMessage, setExportErrorMessage] = useState<string | null>(null);
   const videoSupported = isVideoRecordingSupported();
+  const mp4Supported = isMp4RecordingSupported();
+  const t = TRANSLATIONS[language].exportModal;
 
   useEffect(() => {
     if (isOpen) {
@@ -72,27 +93,27 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const handleExportSvg = () => {
-    const svg = generateSvgExport(kineticStates, selectedFont, settings, true);
+    const svg = generateSvgExport(kineticStates, selectedFont, settings, true, transparentStill);
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
     const filename = `typowave-${selectedFont.name.toLowerCase().replace(/\s+/g, '-')}.svg`;
     triggerDownload(blob, filename);
-    showSuccess("Fichier SVG vectoriel exporté avec succès !");
+    showSuccess(t.svgSuccess);
   };
 
   const handleExportPng = async (scale = 2) => {
     try {
-      const svg = generateSvgExport(kineticStates, selectedFont, settings, true);
+      const svg = generateSvgExport(kineticStates, selectedFont, settings, true, transparentStill);
       const filename = `typowave-${selectedFont.name.toLowerCase().replace(/\s+/g, '-')}-${scale}x.png`;
       await exportAsPng(svg, scale, filename);
-      showSuccess(`Image PNG (${scale}x Retina) téléchargée !`);
+      showSuccess(t.pngSuccess(scale));
     } catch {
-      showError("Erreur lors de la génération PNG.");
+      showError(t.pngError);
     }
   };
 
   const handleExportVideo = async () => {
     if (!videoSupported) {
-      showError("La capture vidéo n'est pas disponible sur ce navigateur mobile. Privilégiez SVG ou PNG.");
+      showError(t.videoUnsupportedError);
       return;
     }
     setIsRecording(true);
@@ -104,16 +125,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         videoDuration,
         includeAudioInVideo,
         audioDestination,
-        (progress) => setRecordProgress(progress)
+        (progress) => setRecordProgress(progress),
+        {
+          format: videoFormat,
+          backgroundMode: videoBackgroundMode,
+        }
       );
 
       const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
       const filename = `typowave-animation-${Date.now()}.${ext}`;
       triggerDownload(blob, filename);
-      showSuccess(`Animation vidéo (${ext.toUpperCase()}) enregistrée avec succès !`);
+      showSuccess(t.videoSuccess(ext));
     } catch (err: unknown) {
       console.error(err);
-      showError((err as Error)?.message || "Erreur lors de l'enregistrement de la vidéo.");
+      showError((err as Error)?.message || t.videoError);
     } finally {
       setIsRecording(false);
       setRecordProgress(0);
@@ -139,7 +164,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     triggerDownload(blob, `typowave-preset-${Date.now()}.json`);
-    showSuccess("Configuration JSON exportée !");
+    showSuccess(t.jsonSuccess);
   };
 
   return createPortal(
@@ -156,8 +181,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <Download className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="font-bold text-base text-white">Centre d'Exportation</h2>
-              <p className="text-[11px] text-[#8c6f6f]">Formats vectoriels, matriciels & vidéo 60 fps</p>
+              <h2 className="font-bold text-base text-white">{t.title}</h2>
+              <p className="text-[11px] text-[#8c6f6f]">{t.subtitle}</p>
             </div>
           </div>
           <button
@@ -193,43 +218,50 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             }`}
           >
             <ImageIcon className="w-4 h-4" />
-            <span>SVG / PNG</span>
+            <span>{t.tabStill}</span>
           </button>
 
           <button
             onClick={() => setActiveTab('video')}
-            className={`py-2 px-3 text-xs font-semibold rounded-t-xl transition-all flex items-center gap-1.5 ${
+            className={`py-2 px-3 text-xs font-semibold rounded-t-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'video'
                 ? 'btn-liquid-primary shadow-sm'
                 : 'text-[#8c6f6f] hover:text-white'
             }`}
           >
             <Video className="w-4 h-4" />
-            <span>Animation Vidéo</span>
+            <span>{t.tabVideo}</span>
           </button>
 
           <button
             onClick={() => setActiveTab('json')}
-            className={`py-2 px-3 text-xs font-semibold rounded-t-xl transition-all flex items-center gap-1.5 ${
+            className={`py-2 px-3 text-xs font-semibold rounded-t-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'json'
                 ? 'btn-liquid-primary shadow-sm'
                 : 'text-[#8c6f6f] hover:text-white'
             }`}
           >
             <FileJson className="w-4 h-4" />
-            <span>JSON</span>
+            <span>{t.tabJson}</span>
           </button>
         </div>
 
         {/* Contenu */}
         <div className="p-6 overflow-y-auto space-y-4 text-xs text-[#c9adad] flex-1">
           
-          {/* Onglet 1 : Image Figée */}
           {activeTab === 'still' && (
             <div className="space-y-4">
-              <p className="text-[#a88d8d]">
-                Capture les réglages d'axes actuels et l'ondulation pour l'insérer dans vos maquettes Figma ou Illustrator.
-              </p>
+              <p className="text-[#a88d8d]">{t.stillIntro}</p>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-2xl liquid-glass-subtle border border-red-500/20 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={transparentStill}
+                  onChange={(e) => setTransparentStill(e.target.checked)}
+                  className="rounded border-red-500/40 text-red-600 focus:ring-red-500 accent-red-500"
+                />
+                <span className="text-white font-semibold">{t.transparentStillLabel}</span>
+              </label>
 
               {/* SVG Vectoriel */}
               <div className="p-4 rounded-2xl liquid-glass-subtle border border-red-500/20 space-y-2.5">
@@ -237,11 +269,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <div>
                     <h3 className="font-bold text-sm text-white flex items-center gap-1.5">
                       <FileCode className="w-4 h-4 text-red-400" />
-                      Export SVG Vectoriel Pur
+                      {t.svgTitle}
                     </h3>
-                    <p className="text-[11px] text-[#8c6f6f] mt-0.5">
-                      Compatible Figma. Conserve les balises &lt;text&gt; avec font-variation-settings par glyphe.
-                    </p>
+                    <p className="text-[11px] text-[#8c6f6f] mt-0.5">{t.svgDesc}</p>
                   </div>
                 </div>
                 <button
@@ -249,7 +279,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   className="w-full mt-2 py-2.5 px-4 rounded-xl btn-liquid-primary font-bold flex items-center justify-center gap-2"
                 >
                   <Download className="w-4 h-4" />
-                  <span>Télécharger le SVG vectoriel</span>
+                  <span>{t.svgBtn}</span>
                 </button>
               </div>
 
@@ -257,53 +287,118 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <div className="p-4 rounded-2xl liquid-glass-subtle border border-red-500/20 space-y-2.5">
                 <h3 className="font-bold text-sm text-white flex items-center gap-1.5">
                   <ImageIcon className="w-4 h-4 text-rose-400" />
-                  Export Image PNG Haute Définition
+                  {t.pngTitle}
                 </h3>
-                <p className="text-[11px] text-[#8c6f6f]">
-                  Rendu matriciel net pour présentations et réseaux sociaux.
-                </p>
+                <p className="text-[11px] text-[#8c6f6f]">{t.pngDesc}</p>
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <button
                     onClick={() => handleExportPng(2)}
                     className="py-2.5 px-3 rounded-xl btn-liquid-secondary font-semibold"
                   >
-                    PNG 2x (Standard)
+                    {t.png2x}
                   </button>
                   <button
                     onClick={() => handleExportPng(4)}
                     className="py-2.5 px-3 rounded-xl btn-liquid-secondary font-semibold"
                   >
-                    PNG 4x (Ultra HD)
+                    {t.png4x}
                   </button>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Onglet 2 : Vidéo */}
           {activeTab === 'video' && (
             <div className="space-y-4">
-              <p className="text-[#a88d8d]">
-                Enregistre l'animation cinétique à 60 images par seconde avec le flux sonore actif.
-              </p>
+              <p className="text-[#a88d8d]">{t.videoIntro}</p>
 
               {!videoSupported && (
                 <div className="p-3.5 rounded-2xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-2.5">
                   <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-semibold text-white">Capture vidéo limitée sur ce navigateur mobile</p>
-                    <p className="text-[11px] text-amber-200/80 mt-0.5">
-                      Votre navigateur (ex. iOS Safari) ne supporte pas encore l'enregistrement Canvas via MediaRecorder. Utilisez l'export <strong>SVG / PNG</strong> ou lancez la capture depuis un navigateur ordinateur.
-                    </p>
+                    <p className="font-semibold text-white">{t.videoUnsupportedTitle}</p>
+                    <p className="text-[11px] text-amber-200/80 mt-0.5">{t.videoUnsupportedDesc}</p>
                   </div>
                 </div>
               )}
 
               <div className="space-y-3 p-4 rounded-2xl liquid-glass-subtle border border-red-500/20">
+                {/* Format vidéo */}
+                <div className="space-y-1.5">
+                  <span className="text-xs text-[#c9adad] block">{t.videoFormatLabel}</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setVideoFormat('mp4')}
+                      disabled={isRecording}
+                      className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all ${
+                        videoFormat === 'mp4'
+                          ? 'btn-liquid-primary font-bold'
+                          : 'btn-liquid-secondary text-[#c9adad]'
+                      }`}
+                    >
+                      {t.formatMp4}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVideoFormat('webm')}
+                      disabled={isRecording}
+                      className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all ${
+                        videoFormat === 'webm'
+                          ? 'btn-liquid-primary font-bold'
+                          : 'btn-liquid-secondary text-[#c9adad]'
+                      }`}
+                    >
+                      {t.formatWebm}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Arrière-plan */}
+                <div className="space-y-1.5">
+                  <span className="text-xs text-[#c9adad] block">{t.videoBgLabel}</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: 'studio', label: t.bgStudio },
+                        { id: 'transparent', label: t.bgTransparent },
+                        { id: 'chroma-green', label: t.bgChromaGreen },
+                        { id: 'black', label: t.bgBlack },
+                      ] as { id: VideoBackgroundMode; label: string }[]
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setVideoBackgroundMode(opt.id)}
+                        disabled={isRecording}
+                        className={`py-1.5 px-2.5 rounded-xl text-xs font-semibold transition-all ${
+                          videoBackgroundMode === opt.id
+                            ? 'btn-liquid-primary font-bold'
+                            : 'btn-liquid-secondary text-[#c9adad]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  {videoBackgroundMode === 'transparent' && videoFormat === 'mp4' && (
+                    <p className="text-[11px] text-[#e8c8c8] leading-snug pt-0.5">{t.mp4TransparentNote}</p>
+                  )}
+                  {videoBackgroundMode === 'transparent' && videoFormat === 'webm' && (
+                    <p className="text-[11px] text-[#b89797] leading-snug pt-0.5">{t.alphaNote}</p>
+                  )}
+                  {videoBackgroundMode === 'chroma-green' && (
+                    <p className="text-[11px] text-[#b89797] leading-snug pt-0.5">{t.alphaNote}</p>
+                  )}
+                  {videoFormat === 'mp4' && !mp4Supported && videoSupported && (
+                    <p className="text-[11px] text-amber-300/90 leading-snug pt-0.5">{t.mp4FallbackNote}</p>
+                  )}
+                </div>
+
                 <div className="space-y-1.5">
                   <div className="flex justify-between text-xs text-[#c9adad]">
-                    <span>Durée de l'animation</span>
-                    <span className="font-mono font-bold text-white">{videoDuration} secondes</span>
+                    <span>{t.videoDuration}</span>
+                    <span className="font-mono font-bold text-white">{videoDuration} {t.seconds}</span>
                   </div>
                   <div className="flex gap-2">
                     {[4, 6, 10, 15].map((dur) => (
@@ -329,15 +424,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     checked={includeAudioInVideo}
                     onChange={(e) => setIncludeAudioInVideo(e.target.checked)}
                     disabled={isRecording}
-                    className="rounded border-red-500/40 text-red-600 focus:ring-red-500"
+                    className="rounded border-red-500/40 text-red-600 focus:ring-red-500 accent-red-500"
                   />
-                  <span>Inclure la piste audio dans la vidéo</span>
+                  <span>{t.includeAudio}</span>
                 </label>
 
                 {isRecording && (
                   <div className="space-y-1 pt-2">
                     <div className="flex justify-between text-[11px] font-mono text-red-300">
-                      <span>Capture 60 fps en cours...</span>
+                      <span>{t.recordingProgress}</span>
                       <span>{Math.round(recordProgress * 100)}%</span>
                     </div>
                     <div className="w-full h-2 rounded-full bg-black/60 overflow-hidden border border-red-500/30">
@@ -361,12 +456,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   {isRecording ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Capture vidéo en cours...</span>
+                      <span>{t.recordingInProgress}</span>
                     </>
                   ) : (
                     <>
                       <Video className="w-4 h-4" />
-                      <span>Lancer l'enregistrement vidéo ({videoDuration}s)</span>
+                      <span>{t.startRecording(videoDuration)}</span>
                     </>
                   )}
                 </button>
@@ -374,18 +469,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           )}
 
-          {/* Onglet 3 : JSON */}
           {activeTab === 'json' && (
             <div className="space-y-3">
-              <p className="text-[#a88d8d]">
-                Exporte la configuration typographique complète au format JSON.
-              </p>
+              <p className="text-[#a88d8d]">{t.jsonIntro}</p>
               <button
                 onClick={handleExportJson}
                 className="w-full py-2.5 px-3 rounded-xl btn-liquid-primary font-bold transition-all flex items-center justify-center gap-2 shadow-lg"
               >
                 <FileJson className="w-4 h-4" />
-                <span>Télécharger le preset JSON</span>
+                <span>{t.jsonBtn}</span>
               </button>
             </div>
           )}
@@ -394,11 +486,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <div className="p-3.5 rounded-2xl liquid-glass-subtle border border-red-500/20 text-[#d9c4c4] space-y-1">
             <div className="flex items-center gap-1.5 font-bold text-xs text-red-300">
               <ShieldCheck className="w-4 h-4 text-red-400" />
-              <span>Attribution Légale (SIL Open Font License)</span>
+              <span>{t.oflTitle}</span>
             </div>
             <p className="text-[11px] leading-relaxed text-[#a88d8d]">
-              La police <strong>{selectedFont.name}</strong> a été conçue par <strong>{selectedFont.author}</strong> sous licence libre <strong>{selectedFont.license}</strong>. 
-              Vous pouvez l'utiliser librement pour vos créations personnelles ou commerciales en conservant les crédits.
+              {t.oflBody(selectedFont.name, selectedFont.author, selectedFont.license)}
             </p>
           </div>
 

@@ -5,7 +5,8 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
-import { FontItem, AudioSourceType } from '../types';
+import { FontItem, AudioSourceType, Language } from '../types';
+import { TRANSLATIONS } from '../i18n/translations';
 import {
   Menu,
   X,
@@ -21,9 +22,12 @@ import {
   FileJson,
   Save,
   FolderOpen,
+  Languages,
 } from 'lucide-react';
 
 interface HeaderProps {
+  language: Language;
+  onToggleLanguage: () => void;
   currentFont: FontItem;
   audioSourceType: AudioSourceType;
   isAudioEnabled: boolean;
@@ -43,6 +47,8 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
+  language,
+  onToggleLanguage,
   currentFont,
   audioSourceType,
   isAudioEnabled,
@@ -63,6 +69,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [isStudioMenuOpen, setIsStudioMenuOpen] = useState(false);
   const studioMenuRef = useRef<HTMLDivElement>(null);
   const projectFileInputRef = useRef<HTMLInputElement>(null);
+  const t = TRANSLATIONS[language].header;
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -91,7 +98,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           onClick={onToggleLeftDrawer}
           aria-expanded={isLeftDrawerOpen}
-          title="Ouvrir / fermer le menu Typographie & Effets"
+          title={t.typoToggleTitle}
           className={`flex items-center gap-2 px-2.5 sm:px-3 py-2 min-h-[40px] text-xs font-semibold rounded-xl transition-all whitespace-nowrap shrink-0 ${
             isLeftDrawerOpen
               ? 'btn-liquid-primary shadow-md'
@@ -99,7 +106,7 @@ export const Header: React.FC<HeaderProps> = ({
           }`}
         >
           {isLeftDrawerOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4 text-red-400" />}
-          <span className="hidden sm:inline">Typo & Effets</span>
+          <span className="hidden sm:inline">{t.typoAndEffects}</span>
         </button>
 
         <div className="flex items-center gap-2.5 shrink-0">
@@ -118,7 +125,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-1 p-1 rounded-xl liquid-glass-subtle border border-red-500/25">
           <button
             onClick={onQuickExportSvg}
-            title="Télécharger immédiatement en SVG vectoriel"
+            title={t.svgTooltip}
             className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-[#f3e8e8] hover:text-white hover:bg-red-950/60 transition-colors whitespace-nowrap shrink-0"
           >
             <FileCode className="w-3.5 h-3.5 text-red-400" />
@@ -127,7 +134,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             onClick={onQuickExportPng}
-            title="Télécharger immédiatement en PNG 2x"
+            title={t.pngTooltip}
             className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-[#f3e8e8] hover:text-white hover:bg-red-950/60 transition-colors whitespace-nowrap shrink-0"
           >
             <ImageIcon className="w-3.5 h-3.5 text-rose-400" />
@@ -136,16 +143,16 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             onClick={() => onOpenExport('video')}
-            title="Exporter une animation vidéo 60 fps"
+            title={t.videoTooltip}
             className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-[#f3e8e8] hover:text-white hover:bg-red-950/60 transition-colors whitespace-nowrap shrink-0"
           >
             <Video className="w-3.5 h-3.5 text-red-400" />
-            <span>Vidéo</span>
+            <span>{t.videoLabel}</span>
           </button>
 
           <button
             onClick={() => onOpenExport('json')}
-            title="Exporter les paramètres JSON"
+            title={t.jsonTooltip}
             className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg text-[#f3e8e8] hover:text-white hover:bg-red-950/60 transition-colors whitespace-nowrap shrink-0"
           >
             <FileJson className="w-3.5 h-3.5 text-red-300" />
@@ -157,7 +164,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="btn-liquid-primary px-3 sm:px-3.5 py-1.5 min-h-[34px] text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow-md whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Exporter</span>
+            <span>{t.exportButton}</span>
           </button>
         </div>
 
@@ -165,7 +172,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           onClick={onToggleRightDrawer}
           aria-expanded={isRightDrawerOpen}
-          title="Ouvrir / fermer le menu Axes Variables & Audio"
+          title={t.axesToggleTitle}
           className={`flex items-center gap-2 px-2.5 sm:px-3 py-2 min-h-[40px] text-xs font-semibold rounded-xl transition-all whitespace-nowrap shrink-0 ${
             isRightDrawerOpen
               ? 'btn-liquid-primary shadow-md'
@@ -173,15 +180,15 @@ export const Header: React.FC<HeaderProps> = ({
           }`}
         >
           {isRightDrawerOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4 text-red-400" />}
-          <span className="hidden sm:inline">Axes & Audio</span>
+          <span className="hidden sm:inline">{t.axesAndAudio}</span>
         </button>
 
-        {/* Hamburger Menu Principal : Outils Studio, Projet, Aide */}
+        {/* Hamburger Menu Principal : Outils Studio, Projet, Langue, Aide */}
         <div className="relative" ref={studioMenuRef}>
           <button
             onClick={() => setIsStudioMenuOpen(!isStudioMenuOpen)}
             aria-expanded={isStudioMenuOpen}
-            title="Menu Studio (Audio, Projet, Aide)"
+            title={t.menuTooltip}
             className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 min-h-[40px] text-xs font-semibold rounded-xl transition-all whitespace-nowrap shrink-0 ${
               isStudioMenuOpen
                 ? 'btn-liquid-primary shadow-md'
@@ -189,7 +196,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             {isStudioMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4 text-red-400" />}
-            <span className="hidden md:inline">Menu</span>
+            <span className="hidden md:inline">{t.menuLabel}</span>
           </button>
 
           {isStudioMenuOpen && (
@@ -211,7 +218,7 @@ export const Header: React.FC<HeaderProps> = ({
                 className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#f3e8e8] hover:text-white hover:bg-red-950/50 transition-colors flex items-center gap-2.5 whitespace-nowrap"
               >
                 <Sparkles className="w-4 h-4 text-red-400 shrink-0" />
-                <span>Lancer le Beat Démo</span>
+                <span>{t.launchDemoBeat}</span>
               </button>
 
               <button
@@ -230,7 +237,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ) : (
                     <VolumeX className="w-4 h-4 text-[#8c6f6f] shrink-0" />
                   )}
-                  <span>Analyse sonore</span>
+                  <span>{t.soundAnalysis}</span>
                 </span>
                 <span className={`text-[11px] font-mono font-bold ${isAudioEnabled ? 'text-red-300' : 'text-[#8c6f6f]'}`}>
                   {isAudioEnabled ? 'ON' : 'OFF'}
@@ -251,7 +258,7 @@ export const Header: React.FC<HeaderProps> = ({
                     <Music className="w-4 h-4 text-red-400 shrink-0" />
                   )}
                   <span>
-                    {audioSourceType === 'file' ? 'Passer au Microphone' : 'Passer au Fichier Audio'}
+                    {audioSourceType === 'file' ? t.switchToMic : t.switchToFile}
                   </span>
                 </span>
               </button>
@@ -266,7 +273,7 @@ export const Header: React.FC<HeaderProps> = ({
                   className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#f3e8e8] hover:text-white hover:bg-red-950/50 transition-colors flex items-center gap-2.5 whitespace-nowrap"
                 >
                   <Save className="w-4 h-4 text-red-400 shrink-0" />
-                  <span>Sauvegarder le projet (.json)</span>
+                  <span>{t.saveProject}</span>
                 </button>
 
                 <button
@@ -274,7 +281,7 @@ export const Header: React.FC<HeaderProps> = ({
                   className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#f3e8e8] hover:text-white hover:bg-red-950/50 transition-colors flex items-center gap-2.5 whitespace-nowrap"
                 >
                   <FolderOpen className="w-4 h-4 text-rose-400 shrink-0" />
-                  <span>Charger un projet (.json)</span>
+                  <span>{t.loadProject}</span>
                 </button>
                 <input
                   ref={projectFileInputRef}
@@ -285,8 +292,23 @@ export const Header: React.FC<HeaderProps> = ({
                 />
               </div>
 
-              {/* Aide */}
-              <div className="pt-1 border-t border-red-500/15">
+              {/* Langue (FR / EN) juste au-dessus du bouton Guide & Mapping Audio */}
+              <div className="pt-1 border-t border-red-500/15 space-y-1">
+                <button
+                  onClick={onToggleLanguage}
+                  className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#f3e8e8] hover:text-white hover:bg-red-950/50 transition-colors flex items-center justify-between whitespace-nowrap"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Languages className="w-4 h-4 text-red-400 shrink-0" />
+                    <span>{t.languageLabel}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold">
+                    <span className={language === 'fr' ? 'text-red-300' : 'text-[#8c6f6f]'}>FR</span>
+                    <span className="text-[#8c6f6f]">/</span>
+                    <span className={language === 'en' ? 'text-red-300' : 'text-[#8c6f6f]'}>EN</span>
+                  </span>
+                </button>
+
                 <button
                   onClick={() => {
                     onOpenHelp();
@@ -295,7 +317,7 @@ export const Header: React.FC<HeaderProps> = ({
                   className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#f3e8e8] hover:text-white hover:bg-red-950/50 transition-colors flex items-center gap-2.5 whitespace-nowrap"
                 >
                   <HelpCircle className="w-4 h-4 text-red-400 shrink-0" />
-                  <span>Guide & Mapping Audio</span>
+                  <span>{t.guideAndMapping}</span>
                 </button>
               </div>
             </div>
