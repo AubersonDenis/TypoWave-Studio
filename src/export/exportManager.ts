@@ -245,9 +245,6 @@ export async function recordAnimationVideo(
   };
 
   try {
-    // Dessiner la première frame avant de démarrer l'enregistrement
-    renderFrameToCanvas(canvas, 0, backgroundMode);
-
     // Création du flux canvas avec push explicite requestFrame() si supporté (zéro image figée)
     let canvasStream: MediaStream;
     let useManualFrameRequest = false;
@@ -360,6 +357,17 @@ export async function recordAnimationVideo(
     const resolvedMimeType =
       recorder.mimeType || supportedTypes[0] || (format === 'mp4' && !firefox ? 'video/mp4' : 'video/webm');
 
+    // CRITIQUE : MP4/H.264 ne supporte pas le canal alpha. Envoyer des pixels transparents rgba(0,0,0,0)
+    // à l'encodeur H.264 détruit l'anticrénelage (bords en dents de scie). On compose donc sur fond noir pur
+    // lisse pour MP4 (prêt pour le mode Fusion « Écran / Addition / Luma »), et on garde le vrai canal alpha en WebM.
+    const effectiveBackgroundMode: VideoBackgroundMode =
+      backgroundMode === 'transparent' && !resolvedMimeType.toLowerCase().includes('webm')
+        ? 'black'
+        : backgroundMode;
+
+    // Dessiner la première frame avec le mode de fond final avant de démarrer l'enregistrement
+    renderFrameToCanvas(canvas, 0, effectiveBackgroundMode);
+
     const chunks: Blob[] = [];
     recorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) {
@@ -416,7 +424,7 @@ export async function recordAnimationVideo(
           onProgress(progress);
         }
 
-        renderFrameToCanvas(canvas, elapsed, backgroundMode);
+        renderFrameToCanvas(canvas, elapsed, effectiveBackgroundMode);
         if (useManualFrameRequest && videoTrack?.requestFrame) {
           videoTrack.requestFrame();
         }

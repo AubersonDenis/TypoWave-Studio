@@ -758,7 +758,7 @@ export default function App() {
             ctx.restore();
           }
         } else {
-          const step = Math.max(1, Math.ceil(depth3D / 22));
+          const step = Math.max(1, Math.ceil(depth3D / 40));
           for (let i = depth3D; i >= 1; i -= step) {
             const shadeAlpha = Math.min(0.92, 0.35 + (i / depth3D) * 0.5).toFixed(2);
             ctx.fillStyle = `rgba(0, 0, 0, ${shadeAlpha})`;
